@@ -1,0 +1,9 @@
+build/
+__pycache__/
+*.py[cod]
+.venv/
+
+# Captured data is kept locally, not published in the repository.
+captures/
+first-capture/
+verified-capture/
