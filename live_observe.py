@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from workspace_scene import make_scene
+from deepseek_vision import detect as deepseek_detect
 
 
 def write_plan(folder, scene):
@@ -42,12 +43,19 @@ def main():
     parser.add_argument('--interval', type=float, default=10, help='minimum seconds between capture starts')
     parser.add_argument('--count', type=int, default=0, help='number of frames, 0 runs until Ctrl+C')
     parser.add_argument('--replay', type=Path, help='analyze an existing capture without the camera')
+    parser.add_argument('--backend', choices=['yolo', 'deepseek'], default='yolo')
+    parser.add_argument('--key-file', type=Path, default=ROOT.parent.parent / 'ds_key.txt')
+    parser.add_argument('--model', default='deepseek-flash')
     args = parser.parse_args()
     if args.interval <= 0 or args.count < 0:
         parser.error('interval must be positive and count nonnegative')
     if args.replay:
         folder = args.replay.resolve()
-        scene = json.loads((folder / 'workspace_scene.json').read_text(encoding='utf-8'))
+        if args.backend == 'deepseek':
+            detections = deepseek_detect(folder, args.key_file, args.model)
+            scene = make_scene(folder, detections_path=detections)
+        else:
+            scene = json.loads((folder / 'workspace_scene.json').read_text(encoding='utf-8'))
         print(write_plan(folder, scene), flush=True)
         return
     executable = ROOT / 'build' / 'Release' / 'fm811_capture.exe'
@@ -61,10 +69,11 @@ def main():
             subprocess.run([str(executable), args.serial, str(folder.relative_to(ROOT))], cwd=ROOT, check=True, timeout=45)
             subprocess.run([sys.executable, str(ROOT / 'convert_capture.py'), str(folder)], cwd=ROOT, check=True, timeout=60)
             subprocess.run([sys.executable, str(ROOT / 'depth_to_rgb.py'), str(folder)], cwd=ROOT, check=True, timeout=60)
-            scene = make_scene(folder)
+            detections = deepseek_detect(folder, args.key_file, args.model) if args.backend == 'deepseek' else None
+            scene = make_scene(folder, detections_path=detections)
             plan = write_plan(folder, scene)
             print(f'Observation ready: {plan}', flush=True)
-        except (subprocess.SubprocessError, OSError, ValueError) as exc:
+        except (subprocess.SubprocessError, OSError, ValueError, RuntimeError) as exc:
             print(f'Observation failed: {exc}', file=sys.stderr, flush=True)
             raise SystemExit(1) from exc
         index += 1
