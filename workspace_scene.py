@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import numpy as np
+from spatial import surface, relations
 from semantic import WEIGHTS, detect
 from table_geometry import table_geometry
 from PIL import Image, ImageDraw, ImageFont
@@ -61,11 +62,12 @@ def make_scene(folder, detections_path=None, reference=None):
         area = selected.size
         if mask is not None:
             selected &= mask[y0:y1, x0:x1]
-            area = int(mask.sum())
+            area = int(mask[y0:y1, x0:x1].sum())
         ys, xs = np.nonzero(selected)
         xs, ys = xs+x0, ys+y0
         values = z[ys, xs]
-        fraction = len(values) / area
+        fraction = len(values) / area if area else 0
+        xyz = np.empty((0, 3))
         stats = None
         if len(values):
             xyz = np.stack(((xs-k[0,2])*values/k[0,0], (ys-k[1,2])*values/k[1,1], values), axis=1)
@@ -79,6 +81,7 @@ def make_scene(folder, detections_path=None, reference=None):
                         'mask_file': detection.get('mask_file'), 'confidence': detection.get('score'),
                         'region_pixels': area, 'region_observation': stats, 'object_position_camera_mm': None,
                         'height_above_table_mm': None, 'position_status': 'mask_observation' if mask is not None else 'unverified_no_object_mask',
+                        'surface': surface(xyz, fraction, plane) if mask is not None else {'status': 'no_mask'},
                         'supporting_surface': None})
         draw.rectangle(box, outline=(255, 80, 20), width=3)
         draw.text((x0, max(0, y0-20)), str(detection['label']), font=font, fill='yellow', stroke_width=1, stroke_fill='black')
@@ -88,7 +91,8 @@ def make_scene(folder, detections_path=None, reference=None):
               'robot_transform': None, 'semantic_detection_source': source_name,
               'depth_valid_fraction': round(float(valid.mean()), 4), 'coverage_grid_4x4': coverage,
               'table_plane': plane, 'geometry_candidates': candidates,
-              'objects': objects,
+              'objects': objects, 'relations': relations(objects),
+              'spatial_convention': 'RGB optical +X right +Y down +Z away. Deltas are to minus from. Surface samples are not object centers. Heights over fitted table are not thickness. Long axis from projected +X toward image down modulo 180.',
               'limitations': ['Pixel coverage does not measure depth accuracy or independent sample count',
                               'Bounding-box depth may belong to other objects or background',
                               'RGB-depth registration and RGB-frame coordinates require physical validation']}
