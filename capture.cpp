@@ -3,6 +3,7 @@
 #include <TYImageProc.h>
 
 #include <cmath>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -11,6 +12,11 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+using Clock = std::chrono::steady_clock;
+long long elapsed_ms(Clock::time_point start) {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count();
+}
 
 void check(TY_STATUS status, const char* operation) {
     if (status != TY_STATUS_OK) {
@@ -60,6 +66,8 @@ struct CameraSession {
     TY_INTERFACE_HANDLE interface_handle = nullptr;
     TY_DEV_HANDLE device = nullptr;
     bool capturing = false;
+    long long discovery_ms = 0;
+    long long open_ms = 0;
 
     CameraSession() { check(TYInitLib(), "TYInitLib"); }
     ~CameraSession() {
@@ -70,6 +78,7 @@ struct CameraSession {
     }
 
     void open(const std::string& serial) {
+        const auto discovery_start = Clock::now();
         check(TYUpdateInterfaceList(), "enumerate interfaces");
         uint32_t count = 0;
         check(TYGetInterfaceNumber(&count), "interface count");
@@ -86,7 +95,10 @@ struct CameraSession {
                 check(TYGetDeviceList(interface_handle, list.data(), devices, &devices), "device list");
                 for (uint32_t j = 0; j < devices; ++j) {
                     if (serial != list[j].id) continue;
+                    discovery_ms = elapsed_ms(discovery_start);
+                    const auto open_start = Clock::now();
                     check(TYOpenDevice(interface_handle, list[j].id, &device), "open camera");
+                    open_ms = elapsed_ms(open_start);
                     std::cout << list[j].modelName << " serial " << serial << '\n';
                     return;
                 }
@@ -307,35 +319,67 @@ void save_capture(TY_DEV_HANDLE device, const std::filesystem::path& directory,
               << '/' << points.size() << '\n';
 }
 
+void capture_one(CameraSession& camera, const std::string& folder, int discard,
+                 long long configure_ms, bool first) {
+    const auto fetch_start = Clock::now();
+    int received = 0;
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        TY_FRAME_DATA frame{};
+        const auto status = TYFetchFrame(camera.device, &frame, 1000);
+        if (status == TY_STATUS_TIMEOUT) continue;
+        check(status, "fetch frame");
+        const TY_IMAGE_DATA* rgb = nullptr;
+        const TY_IMAGE_DATA* depth = nullptr;
+        for (int i = 0; i < frame.validCount; ++i) {
+            const auto& image = frame.image[i];
+            if (image.status != TY_STATUS_OK || !image.buffer || image.size <= 0) continue;
+            if (image.componentID == TY_COMPONENT_RGB_CAM) rgb = &image;
+            if (image.componentID == TY_COMPONENT_DEPTH_CAM) depth = &image;
+        }
+        if (received++ >= discard && rgb && depth) {
+            const auto fetch_ms = elapsed_ms(fetch_start);
+            const auto save_start = Clock::now();
+            save_capture(camera.device, folder, *rgb, *depth);
+            check(TYEnqueueBuffer(camera.device, frame.userBuffer, frame.bufferSize), "recycle frame buffer");
+            std::ofstream timing(std::filesystem::path(folder) / "native_timing.json");
+            timing << "{\"discovery_ms\":" << (first ? camera.discovery_ms : 0)
+                   << ",\"open_ms\":" << (first ? camera.open_ms : 0)
+                   << ",\"configure_ms\":" << (first ? configure_ms : 0)
+                   << ",\"fetch_ms\":" << fetch_ms
+                   << ",\"save_ms\":" << elapsed_ms(save_start) << "}\n";
+            timing.close();
+            if (!timing) throw std::runtime_error("Unable to save native timing");
+            return;
+        }
+        check(TYEnqueueBuffer(camera.device, frame.userBuffer, frame.bufferSize), "recycle frame buffer");
+    }
+    throw std::runtime_error("No frame containing both valid RGB and depth");
+}
+
 int main(int argc, char* argv[]) {
     if (argc != 3) {
-        std::cerr << "Usage: fm811_capture <serial> <new-output-folder>\n";
+        std::cerr << "Usage: fm811_capture <serial> <new-output-folder | --session>\n";
         return 2;
     }
     try {
         CameraSession camera;
         camera.open(argv[1]);
+        const auto configure_start = Clock::now();
         camera.start();
-        for (int attempt = 0; attempt < 20; ++attempt) {
-            TY_FRAME_DATA frame{};
-            const auto status = TYFetchFrame(camera.device, &frame, 1000);
-            if (status == TY_STATUS_TIMEOUT) continue;
-            check(status, "fetch frame");
-            const TY_IMAGE_DATA* rgb = nullptr;
-            const TY_IMAGE_DATA* depth = nullptr;
-            for (int i = 0; i < frame.validCount; ++i) {
-                const auto& image = frame.image[i];
-                if (image.status != TY_STATUS_OK || !image.buffer || image.size <= 0) continue;
-                if (image.componentID == TY_COMPONENT_RGB_CAM) rgb = &image;
-                if (image.componentID == TY_COMPONENT_DEPTH_CAM) depth = &image;
-            }
-            if (attempt >= 4 && rgb && depth) {
-                save_capture(camera.device, argv[2], *rgb, *depth);
-                return 0;
-            }
-            check(TYEnqueueBuffer(camera.device, frame.userBuffer, frame.bufferSize), "recycle frame buffer");
+        const auto configure_ms = elapsed_ms(configure_start);
+        if (std::string(argv[2]) != "--session") {
+            capture_one(camera, argv[2], 4, configure_ms, true);
+            return 0;
         }
-        throw std::runtime_error("No frame containing both valid RGB and depth");
+        std::string folder;
+        bool first = true;
+        while (std::getline(std::cin, folder) && !folder.empty()) {
+            // Drop the two queued buffers that may predate the request.
+            capture_one(camera, folder, first ? 4 : 2, configure_ms, first);
+            first = false;
+            std::cout << "FRAME_READY" << std::endl;
+        }
+        return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

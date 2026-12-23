@@ -1,9 +1,11 @@
 """Capture RGB-D scenes repeatedly and produce observation-only grasp proposals."""
 import argparse
 import json
+import queue
 import subprocess
 import sys
 import time
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -14,6 +16,44 @@ from deepseek_vision import detect as deepseek_detect
 from scene_brief import save_brief
 from agent_planner import review as agent_review
 from scene_memory import SceneMemory
+
+
+class CaptureSession:
+    def __init__(self, executable, serial):
+        self.process = subprocess.Popen([str(executable), serial, '--session'], cwd=ROOT,
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                        encoding='ascii', errors='replace')
+        self.responses = queue.Queue()
+        self.reader = threading.Thread(target=self.read_responses, daemon=True)
+        self.reader.start()
+
+    def read_responses(self):
+        with self.process.stdout as lines:
+            for line in lines:
+                if line.strip() == 'FRAME_READY':
+                    self.responses.put(True)
+                else:
+                    print(line.rstrip(), flush=True)
+        self.responses.put(False)
+
+    def capture(self, folder):
+        self.process.stdin.write(str(folder.relative_to(ROOT)) + '\n')
+        self.process.stdin.flush()
+        try:
+            ready = self.responses.get(timeout=45)
+        except queue.Empty as error:
+            raise RuntimeError('Camera session did not return a frame in 45 seconds') from error
+        if not ready:
+            raise RuntimeError('Camera session exited before saving the frame')
+
+    def close(self):
+        try:
+            self.process.stdin.close()
+            self.process.wait(timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            self.process.kill()
+            self.process.wait()
+        self.reader.join(timeout=1)
 
 
 def write_plan(folder, scene):
@@ -49,6 +89,7 @@ def main():
     parser.add_argument('--backend', choices=['yolo', 'deepseek'], default='yolo')
     parser.add_argument('--key-file', type=Path, default=ROOT.parent.parent / 'ds_key.txt')
     parser.add_argument('--model', default='deepseek-flash')
+    parser.add_argument('--single-shot', action='store_true', help='reopen the camera for each capture')
     parser.add_argument('--agent-review', action='store_true', help='send structured scene data to DeepSeek for a text review')
     args = parser.parse_args()
     if args.interval <= 0 or args.count < 0:
@@ -72,14 +113,29 @@ def main():
     executable = ROOT / 'build' / 'Release' / 'fm811_capture.exe'
     if not executable.exists():
         raise SystemExit('Build the camera capture executable first using run-capture.ps1')
+    session = None if args.single_shot else CaptureSession(executable, args.serial)
+    try:
+        observe(args, executable, memory, session)
+    finally:
+        if session:
+            session.close()
+
+
+def observe(args, executable, memory, session):
     index = 0
     while args.count == 0 or index < args.count:
         start = time.monotonic()
         folder = ROOT / 'captures' / datetime.now().strftime('%Y%m%d-%H%M%S-%f')
         try:
             timings = {}
-            subprocess.run([str(executable), args.serial, str(folder.relative_to(ROOT))], cwd=ROOT, check=True, timeout=45)
+            if session:
+                session.capture(folder)
+            else:
+                subprocess.run([str(executable), args.serial, str(folder.relative_to(ROOT))], cwd=ROOT, check=True, timeout=45)
             timings['capture_ms'] = round((time.monotonic()-start)*1000)
+            native_timing = folder / 'native_timing.json'
+            if native_timing.exists():
+                timings['camera'] = json.loads(native_timing.read_text(encoding='utf-8'))
             stage = time.monotonic()
             subprocess.run([sys.executable, str(ROOT / 'convert_capture.py'), str(folder)], cwd=ROOT, check=True, timeout=60)
             subprocess.run([sys.executable, str(ROOT / 'depth_to_rgb.py'), str(folder)], cwd=ROOT, check=True, timeout=60)
