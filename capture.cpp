@@ -340,6 +340,8 @@ void capture_one(CameraSession& camera, const std::string& folder, int discard,
             if (image.componentID == TY_COMPONENT_DEPTH_CAM) depth = &image;
         }
         if (received++ >= discard && rgb && depth) {
+            const auto host_received_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count();
             const auto fetch_ms = elapsed_ms(fetch_start);
             const auto save_start = Clock::now();
             save_capture(camera.device, folder, *rgb, *depth, full_archive);
@@ -349,6 +351,7 @@ void capture_one(CameraSession& camera, const std::string& folder, int discard,
                    << ",\"open_ms\":" << (first ? camera.open_ms : 0)
                    << ",\"configure_ms\":" << (first ? configure_ms : 0)
                    << ",\"fetch_ms\":" << fetch_ms
+                   << ",\"host_received_unix_us\":" << host_received_us
                    << ",\"save_ms\":" << elapsed_ms(save_start) << "}\n";
             timing.close();
             if (!timing) throw std::runtime_error("Unable to save native timing");

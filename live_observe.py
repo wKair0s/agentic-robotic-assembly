@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 import threading
+from uuid import uuid4
 from datetime import datetime
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from deepseek_vision import detect as deepseek_detect
 from scene_brief import save_brief
 from agent_planner import review as agent_review
 from scene_memory import SceneMemory
+from plan_freshness import assess, publish
 
 
 class CaptureSession:
@@ -93,11 +95,13 @@ def main():
     parser.add_argument('--key-file', type=Path, default=ROOT.parent.parent / 'ds_key.txt')
     parser.add_argument('--model', default='deepseek-flash')
     parser.add_argument('--full-archive', action='store_true', help='export native point clouds and previews')
+    parser.add_argument('--max-observation-age', type=float, default=5.0,
+                        help='seconds from host frame receipt before the planning observation expires')
     parser.add_argument('--single-shot', action='store_true', help='reopen the camera for each capture')
     parser.add_argument('--agent-review', action='store_true', help='send structured scene data to DeepSeek for a text review')
     args = parser.parse_args()
-    if args.interval <= 0 or args.count < 0:
-        parser.error('interval must be positive and count nonnegative')
+    if not (0 < args.interval < float('inf') and 0 < args.max_observation_age < float('inf')) or args.count < 0:
+        parser.error('interval and maximum observation age must be finite and positive; count must be nonnegative')
     memory = SceneMemory()
     if args.replay:
         for capture in args.replay:
@@ -127,6 +131,9 @@ def main():
 
 def observe(args, executable, memory, session):
     index = 0
+    latest = ROOT / 'captures' / f'live-{uuid4().hex}' / 'latest_observation.json'
+    latest.parent.mkdir(parents=True)
+    print(f'Latest observation state: {latest}', flush=True)
     while args.count == 0 or index < args.count:
         start = time.monotonic()
         folder = ROOT / 'captures' / datetime.now().strftime('%Y%m%d-%H%M%S-%f')
@@ -139,10 +146,15 @@ def observe(args, executable, memory, session):
                 if not args.full_archive:
                     command.append('--lightweight')
                 subprocess.run(command, cwd=ROOT, check=True, timeout=45)
+            capture_completed_us = time.time_ns() // 1000
             timings['capture_ms'] = round((time.monotonic()-start)*1000)
             native_timing = folder / 'native_timing.json'
             if native_timing.exists():
                 timings['camera'] = json.loads(native_timing.read_text(encoding='utf-8'))
+            received_us = timings.get('camera', {}).get('host_received_unix_us')
+            timings['host_receipt_basis'] = 'sdk_fetch' if received_us is not None else 'capture_complete'
+            if received_us is None:
+                received_us = capture_completed_us
             stage = time.monotonic()
             command = [sys.executable, str(ROOT / 'depth_to_rgb.py'), str(folder)]
             if args.full_archive:
@@ -158,10 +170,14 @@ def observe(args, executable, memory, session):
             scene['scene_memory'] = memory.update(scene)
             plan = write_plan(folder, scene)
             brief = save_brief(folder, scene)
-            if args.agent_review:
+            source = publish(latest, scene, received_us, time.time_ns() // 1000, args.max_observation_age)
+            (folder / 'observation_status.json').write_text(json.dumps(source, indent=2), encoding='utf-8')
+            timings['host_receive_to_publish_ms'] = source['host_receive_to_publish_ms']
+            if args.agent_review and source['status_at_publication'] == 'current_observation':
                 stage = time.monotonic()
                 agent_review(folder, json.loads(brief.read_text(encoding='utf-8')), args.key_file, args.model)
                 timings['agent_review_ms'] = round((time.monotonic()-stage)*1000)
+                timings['review_status_at_completion'] = assess(source, source, time.time_ns() // 1000)
             timings['total_ms'] = round((time.monotonic()-start)*1000)
             (folder / 'observation_timing.json').write_text(json.dumps(timings, indent=2), encoding='utf-8')
             print(f'Observation ready: {plan}', flush=True)
