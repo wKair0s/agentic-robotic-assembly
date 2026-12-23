@@ -42,3 +42,7 @@ $cameraCmake = 'C:\Program Files (x86)\Microsoft Visual Studio\2019\Community\Co
 每次采集指定一个新的输出目录。示例按序列号发现相机，启用 RGB 和深度，从 SDK 读取所选模式的内参，保存同一采集帧内的原始彩色数据、解码后的 `rgb.ppm`、`depth16.raw`、以毫米为单位的深度相机系点云和 `capture.json`。原始深度是 Windows x64 下的 16 位小端数组，转为毫米时乘以 `depth_scale_mm`。`capture.json` 中的 `sdk_extrinsic` 保留 SDK 返回值，使用 SDK 坐标映射前应按其接口定义处理。
 
 `verified-capture` 为实机验证样本，`rgb.png` 和 `depth16.png` 是从此次采集转换出的图像。短时验收验证了枚举、取帧、解码和点云输出，尚未验证正式工位的深度覆盖率或精度。
+
+## Python 视觉环境
+
+在本目录用 Python 3.12 执行 `python -m venv .venv`，再执行 `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`。VS Code 采集任务优先使用该环境。几何候选提取使用 OpenCV 八连通区域分析，contrib 包提供 ArUco 和 ChArUco。

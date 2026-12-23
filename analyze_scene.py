@@ -4,7 +4,7 @@ import argparse
 import ctypes
 import json
 import os
-from collections import deque
+import cv2
 from pathlib import Path
 
 import numpy as np
@@ -99,27 +99,16 @@ def fit_table_plane(points: np.ndarray, valid: np.ndarray, iterations: int,
 
 def connected_components(mask: np.ndarray, minimum: int) -> list[np.ndarray]:
     """8-connected components over a boolean organized depth image."""
-    h, w = mask.shape
-    seen = np.zeros((h, w), dtype=bool)
-    components = []
-    ys, xs = np.nonzero(mask)
-    for y0, x0 in zip(ys.tolist(), xs.tolist()):
-        if seen[y0, x0]:
-            continue
-        seen[y0, x0] = True
-        q = deque([(y0, x0)])
-        pixels = []
-        while q:
-            y, x = q.popleft()
-            pixels.append(y * w + x)
-            for ny in range(max(0, y - 1), min(h, y + 2)):
-                for nx in range(max(0, x - 1), min(w, x + 2)):
-                    if mask[ny, nx] and not seen[ny, nx]:
-                        seen[ny, nx] = True
-                        q.append((ny, nx))
-        if len(pixels) >= minimum:
-            components.append(np.asarray(pixels, dtype=np.int32))
-    return components
+    count, labels = cv2.connectedComponents(mask.astype(np.uint8), connectivity=8,
+                                            ltype=cv2.CV_32S)
+    if count == 1:
+        return []
+    pixels = np.flatnonzero(labels).astype(np.int32)
+    ids = labels.ravel()[pixels]
+    ordered = pixels[np.argsort(ids, kind="stable")]
+    groups = np.split(ordered, np.cumsum(np.bincount(ids)[1:-1]))
+    return sorted((group for group in groups if len(group) >= minimum),
+                  key=lambda group: group[0])
 
 
 def color_name(rgb: np.ndarray) -> str:
