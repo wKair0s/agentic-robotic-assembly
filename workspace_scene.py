@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import numpy as np
+from table_geometry import table_geometry
 from PIL import Image, ImageDraw, ImageFont
 from depth_to_rgb import process as register_depth
 
@@ -40,6 +41,7 @@ def make_scene(folder, detections_path=None):
     draw = ImageDraw.Draw(overlay)
     font_path = Path('C:/Windows/Fonts/msyh.ttc')
     font = ImageFont.truetype(str(font_path), 16) if font_path.exists() else ImageFont.load_default()
+    plane, candidates = table_geometry(folder, z, valid, k, draw)
     objects = []
     for i, detection in enumerate(detections, 1):
         box = detection['bbox_xyxy']
@@ -69,7 +71,7 @@ def make_scene(folder, detections_path=None):
               'image_frame': 'undistorted RGB', 'coordinate_frame': 'RGB camera optical frame, mm',
               'robot_transform': None, 'semantic_detection_source': 'external detections' if detections else 'none',
               'depth_valid_fraction': round(float(valid.mean()), 4), 'coverage_grid_4x4': coverage,
-              'table_plane': {'status': 'unknown', 'reason': 'No verified tabletop plane has been provided'},
+              'table_plane': plane, 'geometry_candidates': candidates,
               'objects': objects,
               'limitations': ['Pixel coverage does not measure depth accuracy or independent sample count',
                               'Bounding-box depth may belong to other objects or background',
