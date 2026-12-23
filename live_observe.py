@@ -19,8 +19,11 @@ from scene_memory import SceneMemory
 
 
 class CaptureSession:
-    def __init__(self, executable, serial):
-        self.process = subprocess.Popen([str(executable), serial, '--session'], cwd=ROOT,
+    def __init__(self, executable, serial, full_archive):
+        command = [str(executable), serial, '--session']
+        if not full_archive:
+            command.append('--lightweight')
+        self.process = subprocess.Popen(command, cwd=ROOT,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
                                         encoding='ascii', errors='replace')
         self.responses = queue.Queue()
@@ -89,6 +92,7 @@ def main():
     parser.add_argument('--backend', choices=['yolo', 'deepseek'], default='yolo')
     parser.add_argument('--key-file', type=Path, default=ROOT.parent.parent / 'ds_key.txt')
     parser.add_argument('--model', default='deepseek-flash')
+    parser.add_argument('--full-archive', action='store_true', help='export native point clouds and previews')
     parser.add_argument('--single-shot', action='store_true', help='reopen the camera for each capture')
     parser.add_argument('--agent-review', action='store_true', help='send structured scene data to DeepSeek for a text review')
     args = parser.parse_args()
@@ -113,7 +117,7 @@ def main():
     executable = ROOT / 'build' / 'Release' / 'fm811_capture.exe'
     if not executable.exists():
         raise SystemExit('Build the camera capture executable first using run-capture.ps1')
-    session = None if args.single_shot else CaptureSession(executable, args.serial)
+    session = None if args.single_shot else CaptureSession(executable, args.serial, args.full_archive)
     try:
         observe(args, executable, memory, session)
     finally:
@@ -127,18 +131,25 @@ def observe(args, executable, memory, session):
         start = time.monotonic()
         folder = ROOT / 'captures' / datetime.now().strftime('%Y%m%d-%H%M%S-%f')
         try:
-            timings = {}
+            timings = {'archive_mode': 'full' if args.full_archive else 'lightweight'}
             if session:
                 session.capture(folder)
             else:
-                subprocess.run([str(executable), args.serial, str(folder.relative_to(ROOT))], cwd=ROOT, check=True, timeout=45)
+                command = [str(executable), args.serial, str(folder.relative_to(ROOT))]
+                if not args.full_archive:
+                    command.append('--lightweight')
+                subprocess.run(command, cwd=ROOT, check=True, timeout=45)
             timings['capture_ms'] = round((time.monotonic()-start)*1000)
             native_timing = folder / 'native_timing.json'
             if native_timing.exists():
                 timings['camera'] = json.loads(native_timing.read_text(encoding='utf-8'))
             stage = time.monotonic()
-            subprocess.run([sys.executable, str(ROOT / 'convert_capture.py'), str(folder)], cwd=ROOT, check=True, timeout=60)
-            subprocess.run([sys.executable, str(ROOT / 'depth_to_rgb.py'), str(folder)], cwd=ROOT, check=True, timeout=60)
+            command = [sys.executable, str(ROOT / 'depth_to_rgb.py'), str(folder)]
+            if args.full_archive:
+                subprocess.run([sys.executable, str(ROOT / 'convert_capture.py'), str(folder)], cwd=ROOT, check=True, timeout=60)
+            else:
+                command.append('--no-previews')
+            subprocess.run(command, cwd=ROOT, check=True, timeout=60)
             timings['prepare_rgbd_ms'] = round((time.monotonic()-stage)*1000)
             stage = time.monotonic()
             detections = deepseek_detect(folder, args.key_file, args.model) if args.backend == 'deepseek' else None

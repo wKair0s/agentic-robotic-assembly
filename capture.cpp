@@ -218,7 +218,7 @@ void write_stream(std::ostream& out, const TY_IMAGE_DATA& image, const TY_CAMERA
 }
 
 void save_capture(TY_DEV_HANDLE device, const std::filesystem::path& directory,
-                  const TY_IMAGE_DATA& rgb, const TY_IMAGE_DATA& depth) {
+                  const TY_IMAGE_DATA& rgb, const TY_IMAGE_DATA& depth, bool full_archive) {
     if ((depth.pixelFormat != TY_PIXEL_FORMAT_DEPTH16 && depth.pixelFormat != TYPixelFormatCoord3D_C16) ||
         depth.size != static_cast<int64_t>(depth.width) * depth.height * sizeof(uint16_t)) {
         throw std::runtime_error("Unexpected depth buffer: format " + std::to_string(depth.pixelFormat) +
@@ -236,16 +236,6 @@ void save_capture(TY_DEV_HANDLE device, const std::filesystem::path& directory,
                             (rgb.size >= 2 && static_cast<const unsigned char*>(rgb.buffer)[0] == 0xff &&
                              static_cast<const unsigned char*>(rgb.buffer)[1] == 0xd8)) ? "rgb.jpg" : "rgb.bin";
 
-    const auto* samples = static_cast<const uint16_t*>(depth.buffer);
-    std::vector<TY_VECT_3F> points(static_cast<size_t>(depth.width) * depth.height);
-    check(TYMapDepthImageToPoint3d(&depth_calib, depth.width, depth.height, samples, points.data(), scale), "build point cloud");
-    const auto valid = [&points, samples](size_t i) {
-        return samples[i] != 0 && std::isfinite(points[i].x) && std::isfinite(points[i].y) &&
-            std::isfinite(points[i].z) && points[i].z > 0;
-    };
-    size_t point_count = 0;
-    for (size_t i = 0; i < points.size(); ++i) if (valid(i)) ++point_count;
-
     if (!std::filesystem::create_directory(directory)) {
         throw std::runtime_error("Output folder already exists. Choose a new folder.");
     }
@@ -253,59 +243,71 @@ void save_capture(TY_DEV_HANDLE device, const std::filesystem::path& directory,
     save_rgb_preview(directory / "rgb.ppm", rgb);
     save_buffer(directory / "depth16.raw", depth);
 
-    // Register RGB into the native depth pixel grid using the SDK's camera
-    // intrinsics and depth-to-color extrinsics. This keeps each XYZ point and
-    // its color at the same organized pixel index for downstream segmentation.
-    TY_IMAGE_DATA decoded_rgb{};
-    decoded_rgb.width = rgb.width;
-    decoded_rgb.height = rgb.height;
-    decoded_rgb.pixelFormat = TYPixelFormatRGB8;
-    std::vector<uint8_t> rgb_pixels(static_cast<size_t>(rgb.width) * rgb.height * 3);
-    TYImageInfo rgb_input{static_cast<uint32_t>(rgb.width), static_cast<uint32_t>(rgb.height),
-                          rgb.pixelFormat, static_cast<uint32_t>(rgb.size), rgb.buffer};
-    TYDecodeResult rgb_result{};
-    const auto decode_status = TYDecodeImage(&rgb_input, TY_OUTPUT_FORMAT_RGB, rgb_pixels.data(),
-                                              static_cast<uint32_t>(rgb_pixels.size()), &rgb_result);
-    if (decode_status == TY_DECODE_NO_DECODE_NEEDED && rgb.size == static_cast<int64_t>(rgb_pixels.size())) {
-        std::memcpy(rgb_pixels.data(), rgb.buffer, rgb_pixels.size());
-    } else if (decode_status != TY_DECODE_SUCCESS || rgb_result.dataSize != rgb_pixels.size()) {
-        throw std::runtime_error("RGB decode for registration failed");
-    }
-    std::vector<uint8_t> rgb_on_depth(points.size() * 3);
-    check(TYMapRGBImageToDepthCoordinate(&depth_calib, depth.width, depth.height, samples,
-                                         &rgb_calib, rgb.width, rgb.height, rgb_pixels.data(),
-                                         rgb_on_depth.data(), scale), "register RGB to depth");
-    std::ofstream registered_rgb(directory / "rgb_on_depth.ppm", std::ios::binary);
-    registered_rgb << "P6\n" << depth.width << ' ' << depth.height << "\n255\n";
-    registered_rgb.write(reinterpret_cast<const char*>(rgb_on_depth.data()),
-                         static_cast<std::streamsize>(rgb_on_depth.size()));
-    if (!registered_rgb) throw std::runtime_error("Unable to save registered RGB image");
+    size_t point_count = 0;
+    if (full_archive) {
+        const auto* samples = static_cast<const uint16_t*>(depth.buffer);
+        std::vector<TY_VECT_3F> points(static_cast<size_t>(depth.width) * depth.height);
+        check(TYMapDepthImageToPoint3d(&depth_calib, depth.width, depth.height, samples, points.data(), scale), "build point cloud");
+        const auto valid = [&points, samples](size_t i) {
+            return samples[i] != 0 && std::isfinite(points[i].x) && std::isfinite(points[i].y) &&
+                std::isfinite(points[i].z) && points[i].z > 0;
+        };
+        for (size_t i = 0; i < points.size(); ++i) if (valid(i)) ++point_count;
 
-    std::ofstream cloud(directory / "depth_points_mm.ply");
-    cloud << "ply\nformat ascii 1.0\ncomment depth_camera_coordinates_mm\nelement vertex " << point_count
-          << "\nproperty float x\nproperty float y\nproperty float z\nend_header\n";
-    for (size_t i = 0; i < points.size(); ++i) {
-        if (valid(i)) cloud << points[i].x << ' ' << points[i].y << ' ' << points[i].z << '\n';
-    }
-    if (!cloud) throw std::runtime_error("Unable to save point cloud");
+        // Register RGB into the native depth pixel grid using the SDK's camera
+        // intrinsics and depth-to-color extrinsics. This keeps each XYZ point and
+        // its color at the same organized pixel index for downstream segmentation.
+        TY_IMAGE_DATA decoded_rgb{};
+        decoded_rgb.width = rgb.width;
+        decoded_rgb.height = rgb.height;
+        decoded_rgb.pixelFormat = TYPixelFormatRGB8;
+        std::vector<uint8_t> rgb_pixels(static_cast<size_t>(rgb.width) * rgb.height * 3);
+        TYImageInfo rgb_input{static_cast<uint32_t>(rgb.width), static_cast<uint32_t>(rgb.height),
+                              rgb.pixelFormat, static_cast<uint32_t>(rgb.size), rgb.buffer};
+        TYDecodeResult rgb_result{};
+        const auto decode_status = TYDecodeImage(&rgb_input, TY_OUTPUT_FORMAT_RGB, rgb_pixels.data(),
+                                                  static_cast<uint32_t>(rgb_pixels.size()), &rgb_result);
+        if (decode_status == TY_DECODE_NO_DECODE_NEEDED && rgb.size == static_cast<int64_t>(rgb_pixels.size())) {
+            std::memcpy(rgb_pixels.data(), rgb.buffer, rgb_pixels.size());
+        } else if (decode_status != TY_DECODE_SUCCESS || rgb_result.dataSize != rgb_pixels.size()) {
+            throw std::runtime_error("RGB decode for registration failed");
+        }
+        std::vector<uint8_t> rgb_on_depth(points.size() * 3);
+        check(TYMapRGBImageToDepthCoordinate(&depth_calib, depth.width, depth.height, samples,
+                                             &rgb_calib, rgb.width, rgb.height, rgb_pixels.data(),
+                                             rgb_on_depth.data(), scale), "register RGB to depth");
+        std::ofstream registered_rgb(directory / "rgb_on_depth.ppm", std::ios::binary);
+        registered_rgb << "P6\n" << depth.width << ' ' << depth.height << "\n255\n";
+        registered_rgb.write(reinterpret_cast<const char*>(rgb_on_depth.data()),
+                             static_cast<std::streamsize>(rgb_on_depth.size()));
+        if (!registered_rgb) throw std::runtime_error("Unable to save registered RGB image");
 
-    std::ofstream colored_cloud(directory / "rgbd_points_mm.ply");
-    colored_cloud << "ply\nformat ascii 1.0\ncomment camera_coordinates_mm_rgb_registered_by_camport4\nelement vertex "
-                  << point_count << "\nproperty float x\nproperty float y\nproperty float z\n"
-                     "property uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n";
-    for (size_t i = 0; i < points.size(); ++i) {
-        if (!valid(i)) continue;
-        colored_cloud << points[i].x << ' ' << points[i].y << ' ' << points[i].z << ' '
-                      << static_cast<unsigned>(rgb_on_depth[3 * i]) << ' '
-                      << static_cast<unsigned>(rgb_on_depth[3 * i + 1]) << ' '
-                      << static_cast<unsigned>(rgb_on_depth[3 * i + 2]) << '\n';
+        std::ofstream cloud(directory / "depth_points_mm.ply");
+        cloud << "ply\nformat ascii 1.0\ncomment depth_camera_coordinates_mm\nelement vertex " << point_count
+              << "\nproperty float x\nproperty float y\nproperty float z\nend_header\n";
+        for (size_t i = 0; i < points.size(); ++i) {
+            if (valid(i)) cloud << points[i].x << ' ' << points[i].y << ' ' << points[i].z << '\n';
+        }
+        if (!cloud) throw std::runtime_error("Unable to save point cloud");
+
+        std::ofstream colored_cloud(directory / "rgbd_points_mm.ply");
+        colored_cloud << "ply\nformat ascii 1.0\ncomment camera_coordinates_mm_rgb_registered_by_camport4\nelement vertex "
+                      << point_count << "\nproperty float x\nproperty float y\nproperty float z\n"
+                         "property uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n";
+        for (size_t i = 0; i < points.size(); ++i) {
+            if (!valid(i)) continue;
+            colored_cloud << points[i].x << ' ' << points[i].y << ' ' << points[i].z << ' '
+                          << static_cast<unsigned>(rgb_on_depth[3 * i]) << ' '
+                          << static_cast<unsigned>(rgb_on_depth[3 * i + 1]) << ' '
+                          << static_cast<unsigned>(rgb_on_depth[3 * i + 2]) << '\n';
+        }
+        if (!colored_cloud) throw std::runtime_error("Unable to save registered RGB-D point cloud");
     }
-    if (!colored_cloud) throw std::runtime_error("Unable to save registered RGB-D point cloud");
 
     std::ofstream metadata(directory / "capture.json");
     metadata.precision(9);
     metadata << "{\n\"rgb_file\":\"" << rgb_name << "\",\n\"depth_scale_mm\":" << scale
-             << ",\n\"valid_points\":" << point_count
+             << ",\n\"valid_points\":" << (full_archive ? std::to_string(point_count) : "null")
              << ",\n\"verified_infrared_settings_both_sides\":{\"IntExposureTime\":" << ir_exposure
              << ",\"DigitalGain\":" << ir_digital_gain << ",\"AnalogGain\":" << ir_analog_gain << "}"
              << ",\n\"rgb\":";
@@ -315,12 +317,13 @@ void save_capture(TY_DEV_HANDLE device, const std::filesystem::path& directory,
     metadata << "\n}\n";
     if (!metadata) throw std::runtime_error("Unable to save capture metadata");
     std::cout << "RGB " << rgb.width << 'x' << rgb.height << ", depth " << depth.width << 'x'
-              << depth.height << ", scale " << scale << " mm, valid points " << point_count
-              << '/' << points.size() << '\n';
+              << depth.height << ", scale " << scale << " mm";
+    if (full_archive) std::cout << ", valid points " << point_count << '/' << depth.width * depth.height;
+    std::cout << '\n';
 }
 
 void capture_one(CameraSession& camera, const std::string& folder, int discard,
-                 long long configure_ms, bool first) {
+                 long long configure_ms, bool first, bool full_archive) {
     const auto fetch_start = Clock::now();
     int received = 0;
     for (int attempt = 0; attempt < 20; ++attempt) {
@@ -339,7 +342,7 @@ void capture_one(CameraSession& camera, const std::string& folder, int discard,
         if (received++ >= discard && rgb && depth) {
             const auto fetch_ms = elapsed_ms(fetch_start);
             const auto save_start = Clock::now();
-            save_capture(camera.device, folder, *rgb, *depth);
+            save_capture(camera.device, folder, *rgb, *depth, full_archive);
             check(TYEnqueueBuffer(camera.device, frame.userBuffer, frame.bufferSize), "recycle frame buffer");
             std::ofstream timing(std::filesystem::path(folder) / "native_timing.json");
             timing << "{\"discovery_ms\":" << (first ? camera.discovery_ms : 0)
@@ -357,25 +360,26 @@ void capture_one(CameraSession& camera, const std::string& folder, int discard,
 }
 
 int main(int argc, char* argv[]) {
-    if (argc != 3) {
-        std::cerr << "Usage: fm811_capture <serial> <new-output-folder | --session>\n";
+    if (argc != 3 && (argc != 4 || std::string(argv[3]) != "--lightweight")) {
+        std::cerr << "Usage: fm811_capture <serial> <new-output-folder | --session> [--lightweight]\n";
         return 2;
     }
     try {
+        const bool full_archive = argc == 3;
         CameraSession camera;
         camera.open(argv[1]);
         const auto configure_start = Clock::now();
         camera.start();
         const auto configure_ms = elapsed_ms(configure_start);
         if (std::string(argv[2]) != "--session") {
-            capture_one(camera, argv[2], 4, configure_ms, true);
+            capture_one(camera, argv[2], 4, configure_ms, true, full_archive);
             return 0;
         }
         std::string folder;
         bool first = true;
         while (std::getline(std::cin, folder) && !folder.empty()) {
             // Drop the two queued buffers that may predate the request.
-            capture_one(camera, folder, first ? 4 : 2, configure_ms, first);
+            capture_one(camera, folder, first ? 4 : 2, configure_ms, first, full_archive);
             first = false;
             std::cout << "FRAME_READY" << std::endl;
         }

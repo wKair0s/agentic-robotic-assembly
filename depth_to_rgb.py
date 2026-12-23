@@ -19,7 +19,7 @@ class ImageData(c.Structure):
 def calibration(info):
     return Calibration(info['width'], info['height'], F9(*info['intrinsics']),
                        F16(*info['sdk_extrinsic']), F12(*info['distortion']))
-def process(folder):
+def process(folder, previews=True):
     folder = folder.resolve()
     meta = json.loads((folder / 'capture.json').read_text(encoding='utf-8'))
     d, r = meta['depth'], meta['rgb']
@@ -55,10 +55,11 @@ def process(folder):
     Image.fromarray(rgb_undistorted).save(folder / 'rgb_undistorted.png')
     Image.fromarray(mapped).save(folder / 'depth_on_rgb16.png')
     valid = mapped > 0
-    Image.fromarray((valid * 255).astype('uint8')).save(folder / 'depth_on_rgb_mask.png')
-    overlay = rgb_undistorted.copy()
-    overlay[valid] = (overlay[valid].astype(np.uint16) * 0.45 + np.array([0, 255, 255]) * 0.55).astype(np.uint8)
-    Image.fromarray(overlay).save(folder / 'depth_on_rgb_overlay.png')
+    if previews:
+        Image.fromarray((valid * 255).astype('uint8')).save(folder / 'depth_on_rgb_mask.png')
+        overlay = rgb_undistorted.copy()
+        overlay[valid] = (overlay[valid].astype(np.uint16) * 0.45 + np.array([0, 255, 255]) * 0.55).astype(np.uint8)
+        Image.fromarray(overlay).save(folder / 'depth_on_rgb_overlay.png')
     result = {'rgb_frame': 'undistorted RGB image', 'depth_units_mm_per_count': meta['depth_scale_mm'],
               'rgb_size': [r['width'], r['height']], 'valid_pixels': int(valid.sum()),
               'valid_fraction': round(float(valid.mean()), 5),
@@ -68,4 +69,6 @@ def process(folder):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('folder', type=Path)
-    process(parser.parse_args().folder)
+    parser.add_argument('--no-previews', action='store_true')
+    args = parser.parse_args()
+    process(args.folder, previews=not args.no_previews)
