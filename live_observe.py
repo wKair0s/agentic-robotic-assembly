@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 import threading
+from contextlib import nullcontext
 from uuid import uuid4
 from datetime import datetime
 from pathlib import Path
@@ -17,7 +18,8 @@ from deepseek_vision import detect as deepseek_detect
 from scene_brief import save_brief
 from agent_planner import review as agent_review
 from scene_memory import SceneMemory
-from plan_freshness import assess, publish
+from plan_freshness import publish
+from live_review import LiveReview
 
 
 class CaptureSession:
@@ -122,17 +124,22 @@ def main():
     if not executable.exists():
         raise SystemExit('Build the camera capture executable first using run-capture.ps1')
     session = None if args.single_shot else CaptureSession(executable, args.serial, args.full_archive)
-    try:
-        observe(args, executable, memory, session)
-    finally:
-        if session:
-            session.close()
-
-
-def observe(args, executable, memory, session):
-    index = 0
     latest = ROOT / 'captures' / f'live-{uuid4().hex}' / 'latest_observation.json'
     latest.parent.mkdir(parents=True)
+    reviewer = LiveReview(latest, args.key_file, args.model) if args.agent_review else None
+    try:
+        observe(args, executable, memory, session, latest, reviewer)
+    finally:
+        try:
+            if session:
+                session.close()
+        finally:
+            if reviewer:
+                reviewer.close()
+
+
+def observe(args, executable, memory, session, latest, reviewer):
+    index = 0
     print(f'Latest observation state: {latest}', flush=True)
     while args.count == 0 or index < args.count:
         start = time.monotonic()
@@ -170,14 +177,12 @@ def observe(args, executable, memory, session):
             scene['scene_memory'] = memory.update(scene)
             plan = write_plan(folder, scene)
             brief = save_brief(folder, scene)
-            source = publish(latest, scene, received_us, time.time_ns() // 1000, args.max_observation_age)
+            with reviewer.lock if reviewer else nullcontext():
+                source = publish(latest, scene, received_us, time.time_ns() // 1000, args.max_observation_age)
             (folder / 'observation_status.json').write_text(json.dumps(source, indent=2), encoding='utf-8')
             timings['host_receive_to_publish_ms'] = source['host_receive_to_publish_ms']
-            if args.agent_review and source['status_at_publication'] == 'current_observation':
-                stage = time.monotonic()
-                agent_review(folder, json.loads(brief.read_text(encoding='utf-8')), args.key_file, args.model)
-                timings['agent_review_ms'] = round((time.monotonic()-stage)*1000)
-                timings['review_status_at_completion'] = assess(source, source, time.time_ns() // 1000)
+            if reviewer:
+                timings['agent_review_submission'] = reviewer.submit(folder, brief, source)
             timings['total_ms'] = round((time.monotonic()-start)*1000)
             (folder / 'observation_timing.json').write_text(json.dumps(timings, indent=2), encoding='utf-8')
             print(f'Observation ready: {plan}', flush=True)

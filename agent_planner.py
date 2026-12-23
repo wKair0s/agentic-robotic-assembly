@@ -34,7 +34,7 @@ def compact_brief(brief, neighbors=3):
             'objects': [{key: obj.get(key) for key in keys} for obj in objs], 'relations': relations}
 
 
-def review(folder, brief, key_file, model='deepseek-flash'):
+def review(folder, brief, key_file, model='deepseek-flash', *, output_name='agent_review.json'):
     key = os.environ.get('DEEPSEEK_API_KEY') or Path(key_file).read_text(encoding='utf-8-sig').strip()
     if not key or '\n' in key:
         raise ValueError('API key must be a single line')
@@ -69,6 +69,6 @@ def review(folder, brief, key_file, model='deepseek-flash'):
     output = {'capture_folder': brief['capture_folder'], 'execution_enabled': False,
               'model': model, 'warning': '模型意见未经验证，不可作为执行指令。',
               'review': answer, 'usage': result.get('usage')}
-    path = Path(folder) / 'agent_review.json'
+    path = Path(folder) / output_name
     path.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding='utf-8')
     return path

@@ -26,6 +26,7 @@ def publish(path, scene, host_received_us, now_us, max_age_seconds):
         'host_receive_to_publish_ms': round((now_us - host_received_us) / 1000, 3),
         'expires_unix_us': host_received_us + round(max_age_seconds * 1_000_000),
         'tracking_status': memory['status'],
+        'object_count': len(scene['objects']),
         'changes': changes,
     }
     source['status_at_publication'] = assess(source, source, now_us)
