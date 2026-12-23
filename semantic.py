@@ -9,6 +9,35 @@ WEIGHTS = Path(__file__).resolve().parent / 'models/yoloe-11s-seg.pt'
 CLASSES = ['printed circuit board', 'cardboard box', 'book', 'bottle', 'tray', 'cup']
 
 
+def separate_boards(image, mask, label):
+    """Split paired green PCBs only when two similar rectangular regions are visible."""
+    if not any(key in label.lower() for key in ('pcb', 'circuit board', '\u7535\u8def\u677f')):
+        return [mask]
+    x, y, w, h = cv2.boundingRect(mask.astype(np.uint8))
+    rgb = image[y:y+h, x:x+w]
+    green = (rgb[..., 0] < 0.85 * rgb[..., 1]) & mask[y:y+h, x:x+w]
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(green.astype(np.uint8))
+    ids = np.flatnonzero(stats[1:, cv2.CC_STAT_AREA] >= max(100, mask.sum()*0.18)) + 1
+    if len(ids) != 2:
+        return [mask]
+    areas = stats[ids, cv2.CC_STAT_AREA]
+    if areas.min() < 0.65 * areas.max():
+        return [mask]
+    parts = []
+    for idx in ids:
+        points = cv2.findNonZero((labels == idx).astype(np.uint8))
+        hull = cv2.convexHull(points)
+        a, b = cv2.minAreaRect(points)[1]
+        if min(a,b) < 0.55 * max(a,b) or cv2.contourArea(hull) < 0.75 * a * b:
+            return [mask]
+        part = np.zeros(mask.shape, np.uint8)
+        cv2.fillConvexPoly(part, hull + np.array([x,y], np.int32), 1)
+        parts.append(part.astype(bool) & mask)
+    if (parts[0] & parts[1]).any() or (parts[0] | parts[1]).sum() < mask.sum()*0.65:
+        return [mask]
+    return parts
+
+
 def detect(rgb, polygon, folder, reference=None):
     from ultralytics import YOLOE
 
@@ -38,17 +67,20 @@ def detect(rgb, polygon, folder, reference=None):
             mask = tensor.cpu().numpy() > 0.5
             if not mask.any() or roi[mask].mean() < 0.5:
                 continue
-            x, y, w, h = cv2.boundingRect(mask.astype(np.uint8))
             label = names[int(box.cls.item())]
             score = round(box.conf.item(), 3)
-            number = len(detections) + 1
-            mode = 'visual' if reference else 'text'
-            name = f'{mode}_instance_{number}.png'
-            Image.fromarray(mask).save(folder / name)
-            preview[mask] = preview[mask] * 0.5 + np.array([0, 110, 110])
-            cv2.putText(preview, f'#{number} {score}', (x, max(16, y)),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 40, 40), 2)
-            detections.append(dict(label=label, source=WEIGHTS.name, score=score,
-                                   bbox_xyxy=[x,y,x+w,y+h], mask=mask, mask_file=name))
+            parts = separate_boards(image, mask, label)
+            for mask in parts:
+                x, y, w, h = cv2.boundingRect(mask.astype(np.uint8))
+                number = len(detections) + 1
+                mode = 'visual' if reference else 'text'
+                name = f'{mode}_instance_{number}.png'
+                Image.fromarray(mask).save(folder / name)
+                preview[mask] = preview[mask] * 0.5 + np.array([0, 110, 110])
+                cv2.putText(preview, f'#{number}', (x, max(16, y)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 40, 40), 2)
+                detections.append(dict(label=label, source=WEIGHTS.name, score=score if len(parts)==1 else None,
+                                       parent_score=score if len(parts)>1 else None,
+                                       bbox_xyxy=[x,y,x+w,y+h], mask=mask, mask_file=name))
     Image.fromarray(preview).save(folder / 'instances.png')
     return detections

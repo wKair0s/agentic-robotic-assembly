@@ -3,6 +3,7 @@
 #include <TYImageProc.h>
 
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -125,6 +126,16 @@ struct CameraSession {
             check(TYSetStruct(device, TY_COMPONENT_DEVICE, TY_STRUCT_TRIGGER_PARAM_EX, &trigger, sizeof(trigger)), "set free-running capture");
         }
         configure_infrared(device);
+        if (const char* gain = std::getenv("FM811_RGB_GAIN")) {
+            int32_t actual = 0;
+            check(TYGetInt(device, TY_COMPONENT_RGB_CAM, TY_INT_ANALOG_GAIN, &actual), "read RGB gain");
+            std::cout << "Initial RGB gain " << actual << '\n';
+            const int requested = std::stoi(gain);
+            check(TYSetInt(device, TY_COMPONENT_RGB_CAM, TY_INT_ANALOG_GAIN, requested), "set RGB gain");
+            check(TYGetInt(device, TY_COMPONENT_RGB_CAM, TY_INT_ANALOG_GAIN, &actual), "verify RGB gain");
+            if (actual != requested) throw std::runtime_error("RGB gain mismatch");
+            std::cout << "Verified RGB gain " << actual << '\n';
+        }
         uint32_t size = 0;
         check(TYGetFrameBufferSize(device, &size), "frame buffer size");
         for (auto& buffer : buffers) {

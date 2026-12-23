@@ -75,6 +75,7 @@ def make_scene(folder, detections_path=None, reference=None):
         objects.append({'id': detection.get('id', str(i)), 'label': detection['label'],
                         'semantic_source': detection.get('source', 'unspecified'), 'bbox_rgb_undistorted_xyxy': box,
                         'valid_depth_pixels': int(len(values)), 'valid_depth_fraction': round(fraction, 4),
+                        'parent_confidence': detection.get('parent_score'),
                         'mask_file': detection.get('mask_file'), 'confidence': detection.get('score'),
                         'region_pixels': area, 'region_observation': stats, 'object_position_camera_mm': None,
                         'height_above_table_mm': None, 'position_status': 'mask_observation' if mask is not None else 'unverified_no_object_mask',
