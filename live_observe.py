@@ -184,6 +184,8 @@ def observe(args, executable, memory, session, latest, reviewer):
             brief = save_brief(folder, scene)
             with reviewer.lock if reviewer else nullcontext():
                 source = publish(latest, scene, received_us, time.time_ns() // 1000, args.max_observation_age)
+                if reviewer:
+                    reviewer.on_observation(source)
             (folder / 'observation_status.json').write_text(json.dumps(source, indent=2), encoding='utf-8')
             timings['host_receive_to_publish_ms'] = source['host_receive_to_publish_ms']
             if reviewer:

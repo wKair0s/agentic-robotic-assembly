@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 
 from agent_planner import review
-from plan_freshness import assess
+from plan_freshness import ACCEPTED, assess
 
 
 class LiveReview:
@@ -17,6 +17,15 @@ class LiveReview:
         self.key_file = key_file
         self.model = model
         self.request = request
+        self.source = None
+        self.invalidated = None
+
+    def on_observation(self, latest):
+        """Called under the publication lock to remember intervening changes."""
+        if self.source is not None and self.invalidated is None:
+            status = assess(self.source, latest, time.time_ns() // 1000)
+            if status not in ACCEPTED:
+                self.invalidated = status
 
     def submit(self, folder, brief_path, source):
         if source['status_at_publication'] != 'current_observation' or not source.get('object_count'):
@@ -25,6 +34,9 @@ class LiveReview:
             return 'busy'
         if self.pending is not None:
             self.pending.result()
+        with self.lock:
+            self.source = source
+            self.invalidated = None
         self.pending = self.executor.submit(self.run, folder, brief_path, source)
         return 'submitted'
 
@@ -37,9 +49,9 @@ class LiveReview:
             self.request(folder, brief, self.key_file, self.model, output_name=staged.name)
             with self.lock:
                 latest = json.loads(self.latest.read_text(encoding='utf-8'))
-                result['status'] = assess(source, latest, time.time_ns() // 1000)
+                result['status'] = self.invalidated or assess(source, latest, time.time_ns() // 1000)
                 result['latest_capture_folder'] = latest['capture_folder']
-                if result['status'] == 'current_observation':
+                if result['status'] in ACCEPTED:
                     staged.replace(folder / 'agent_review.json')
         except Exception as error:
             result['status'] = 'request_failed'
