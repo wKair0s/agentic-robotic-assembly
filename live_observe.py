@@ -94,6 +94,7 @@ def main():
     parser.add_argument('--count', type=int, default=0, help='number of frames, 0 runs until Ctrl+C')
     parser.add_argument('--replay', type=Path, nargs='+', help='replay capture folders in chronological order')
     parser.add_argument('--backend', choices=['yolo', 'deepseek'], default='yolo')
+    parser.add_argument('--reference', type=Path, help='YOLOE reference JSON for live detection or replay')
     parser.add_argument('--key-file', type=Path, default=ROOT.parent.parent / 'ds_key.txt')
     parser.add_argument('--model', default='deepseek-flash')
     parser.add_argument('--full-archive', action='store_true', help='export native point clouds and previews')
@@ -102,6 +103,8 @@ def main():
     parser.add_argument('--single-shot', action='store_true', help='reopen the camera for each capture')
     parser.add_argument('--agent-review', action='store_true', help='send structured scene data to DeepSeek for a text review')
     args = parser.parse_args()
+    if args.reference and (args.backend != 'yolo' or not args.reference.is_file()):
+        parser.error('--reference requires the YOLO backend and an existing reference JSON')
     if not (0 < args.interval < float('inf') and 0 < args.max_observation_age < float('inf')) or args.count < 0:
         parser.error('interval and maximum observation age must be finite and positive; count must be nonnegative')
     memory = SceneMemory()
@@ -111,6 +114,8 @@ def main():
             if args.backend == 'deepseek':
                 detections = deepseek_detect(folder, args.key_file, args.model)
                 scene = make_scene(folder, detections_path=detections)
+            elif args.reference:
+                scene = make_scene(folder, reference=args.reference.resolve())
             else:
                 scene = json.loads((folder / 'workspace_scene.json').read_text(encoding='utf-8'))
             scene['scene_memory'] = memory.update(scene)
@@ -172,7 +177,7 @@ def observe(args, executable, memory, session, latest, reviewer):
             timings['prepare_rgbd_ms'] = round((time.monotonic()-stage)*1000)
             stage = time.monotonic()
             detections = deepseek_detect(folder, args.key_file, args.model) if args.backend == 'deepseek' else None
-            scene = make_scene(folder, detections_path=detections)
+            scene = make_scene(folder, detections_path=detections, reference=args.reference)
             timings['recognition_and_geometry_ms'] = round((time.monotonic()-stage)*1000)
             scene['scene_memory'] = memory.update(scene)
             plan = write_plan(folder, scene)

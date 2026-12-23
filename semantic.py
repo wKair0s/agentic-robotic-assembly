@@ -75,11 +75,11 @@ def detect(rgb, polygon, folder, reference=None):
     if reference:
         spec = json.loads(reference.read_text(encoding='utf8'))
         examples = spec['objects']
-        names = [item['label'] for item in examples]
+        names = list(dict.fromkeys(item['label'] for item in examples))
         options['refer_image'] = str(reference.parent / spec['image'])
         options['visual_prompts'] = {
             'bboxes': np.array([item['bbox_xyxy'] for item in examples], dtype=np.float32),
-            'cls': np.arange(len(names), dtype=np.int32)
+            'cls': np.array([names.index(item['label']) for item in examples], dtype=np.int32)
         }
     else:
         model.set_classes(names)
