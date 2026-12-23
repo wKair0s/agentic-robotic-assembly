@@ -24,11 +24,11 @@ def compact_brief(brief, neighbors=3):
             selected.add(frozenset((oid, str(other['id']))))
     relations = [r for r in brief.get('relations', [])
                  if frozenset((str(r['from_id']), str(r['to_id']))) in selected]
-    keys = ('id', 'label', 'bbox_rgb_xyxy', 'region_xyz_median_camera_mm',
+    keys = ('id', 'label', 'track_id', 'association', 'bbox_rgb_xyxy', 'region_xyz_median_camera_mm',
             'region_depth_p10_p50_p90_mm', 'valid_depth_fraction', 'observation_type')
     return {'capture_folder': brief['capture_folder'], 'timestamp_us': brief.get('timestamp_us'),
             'coordinate_frame': brief.get('coordinate_frame'),
-            'meaning': brief['meaning'],
+            'meaning': brief['meaning'], 'scene_memory': brief.get('scene_memory', {}),
             'limits': ['候选框与类别未经验证', '夹爪、遮挡、碰撞和机器人可达性未知',
                        '只列出每个对象图像中心最近的三个邻居，未列关系不代表无关系'],
             'objects': [{key: obj.get(key) for key in keys} for obj in objs], 'relations': relations}
@@ -43,7 +43,7 @@ def review(folder, brief, key_file, model='deepseek-flash'):
               '检测框可能偏移、深度混入背景，不能断言支撑关系、抓取点、位姿或可达性。'
               '不要输出机器人指令或可执行坐标。只返回 JSON，格式为 '
               '{"scene_summary":"...","objects":[{"id":"...","idea":"...","uncertainties":["..."]}]}。'
-              '只使用输入中的对象 ID。')
+              '只使用当前帧 objects 中的 id。unobserved_ids 和 expired_ids 是历史跟踪 ID，当前帧没有对应观测。')
     payload = {'model': model, 'messages': [{'role': 'system', 'content': prompt},
         {'role': 'user', 'content': json.dumps(compact_brief(brief), ensure_ascii=False)}],
         'response_format': {'type': 'json_object'}, 'temperature': 0, 'max_tokens': 2048,

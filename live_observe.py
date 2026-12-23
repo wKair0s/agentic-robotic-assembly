@@ -13,6 +13,7 @@ from workspace_scene import make_scene
 from deepseek_vision import detect as deepseek_detect
 from scene_brief import save_brief
 from agent_planner import review as agent_review
+from scene_memory import SceneMemory
 
 
 def write_plan(folder, scene):
@@ -44,7 +45,7 @@ def main():
     parser.add_argument('--serial', default='207000139786')
     parser.add_argument('--interval', type=float, default=10, help='minimum seconds between capture starts')
     parser.add_argument('--count', type=int, default=0, help='number of frames, 0 runs until Ctrl+C')
-    parser.add_argument('--replay', type=Path, help='analyze an existing capture without the camera')
+    parser.add_argument('--replay', type=Path, nargs='+', help='replay capture folders in chronological order')
     parser.add_argument('--backend', choices=['yolo', 'deepseek'], default='yolo')
     parser.add_argument('--key-file', type=Path, default=ROOT.parent.parent / 'ds_key.txt')
     parser.add_argument('--model', default='deepseek-flash')
@@ -52,18 +53,21 @@ def main():
     args = parser.parse_args()
     if args.interval <= 0 or args.count < 0:
         parser.error('interval must be positive and count nonnegative')
+    memory = SceneMemory()
     if args.replay:
-        folder = args.replay.resolve()
-        if args.backend == 'deepseek':
-            detections = deepseek_detect(folder, args.key_file, args.model)
-            scene = make_scene(folder, detections_path=detections)
-        else:
-            scene = json.loads((folder / 'workspace_scene.json').read_text(encoding='utf-8'))
-        print(write_plan(folder, scene), flush=True)
-        brief_path = save_brief(folder, scene)
-        print(brief_path, flush=True)
-        if args.agent_review:
-            print(agent_review(folder, json.loads(brief_path.read_text(encoding='utf-8')), args.key_file, args.model), flush=True)
+        for capture in args.replay:
+            folder = capture.resolve()
+            if args.backend == 'deepseek':
+                detections = deepseek_detect(folder, args.key_file, args.model)
+                scene = make_scene(folder, detections_path=detections)
+            else:
+                scene = json.loads((folder / 'workspace_scene.json').read_text(encoding='utf-8'))
+            scene['scene_memory'] = memory.update(scene)
+            print(write_plan(folder, scene), flush=True)
+            brief_path = save_brief(folder, scene)
+            print(brief_path, flush=True)
+            if args.agent_review:
+                print(agent_review(folder, json.loads(brief_path.read_text(encoding='utf-8')), args.key_file, args.model), flush=True)
         return
     executable = ROOT / 'build' / 'Release' / 'fm811_capture.exe'
     if not executable.exists():
@@ -73,15 +77,26 @@ def main():
         start = time.monotonic()
         folder = ROOT / 'captures' / datetime.now().strftime('%Y%m%d-%H%M%S-%f')
         try:
+            timings = {}
             subprocess.run([str(executable), args.serial, str(folder.relative_to(ROOT))], cwd=ROOT, check=True, timeout=45)
+            timings['capture_ms'] = round((time.monotonic()-start)*1000)
+            stage = time.monotonic()
             subprocess.run([sys.executable, str(ROOT / 'convert_capture.py'), str(folder)], cwd=ROOT, check=True, timeout=60)
             subprocess.run([sys.executable, str(ROOT / 'depth_to_rgb.py'), str(folder)], cwd=ROOT, check=True, timeout=60)
+            timings['prepare_rgbd_ms'] = round((time.monotonic()-stage)*1000)
+            stage = time.monotonic()
             detections = deepseek_detect(folder, args.key_file, args.model) if args.backend == 'deepseek' else None
             scene = make_scene(folder, detections_path=detections)
+            timings['recognition_and_geometry_ms'] = round((time.monotonic()-stage)*1000)
+            scene['scene_memory'] = memory.update(scene)
             plan = write_plan(folder, scene)
             brief = save_brief(folder, scene)
             if args.agent_review:
+                stage = time.monotonic()
                 agent_review(folder, json.loads(brief.read_text(encoding='utf-8')), args.key_file, args.model)
+                timings['agent_review_ms'] = round((time.monotonic()-stage)*1000)
+            timings['total_ms'] = round((time.monotonic()-start)*1000)
+            (folder / 'observation_timing.json').write_text(json.dumps(timings, indent=2), encoding='utf-8')
             print(f'Observation ready: {plan}', flush=True)
             print(f'Agent input ready: {brief}', flush=True)
         except (subprocess.SubprocessError, OSError, ValueError, RuntimeError) as exc:

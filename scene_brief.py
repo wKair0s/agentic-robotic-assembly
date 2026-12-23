@@ -5,6 +5,8 @@ from pathlib import Path
 
 def build_brief(scene):
     objects = []
+    memory = scene.get('scene_memory', {})
+    tracks = {item['detection_id']: item for item in memory.get('observed', [])}
     for obj in scene.get('objects', []):
         observation = obj.get('region_observation') or {}
         mask = obj.get('mask_file') is not None
@@ -18,6 +20,8 @@ def build_brief(scene):
             uncertainties.append('桌面平面未知，不能判断相对桌面高度')
         objects.append({
             'id': obj['id'], 'label': obj['label'],
+            'track_id': tracks.get(obj['id'], {}).get('track_id'),
+            'association': tracks.get(obj['id'], {}).get('association'),
             'bbox_rgb_xyxy': obj['bbox_rgb_undistorted_xyxy'],
             'region_xyz_median_camera_mm': observation.get('region_xyz_median_mm') if fraction >= 0.5 else None,
             'region_depth_p10_p50_p90_mm': observation.get('depth_p10_p50_p90_mm') if fraction >= 0.5 else None,
@@ -37,6 +41,7 @@ def build_brief(scene):
             'coordinate_frame': scene.get('coordinate_frame'), 'execution_enabled': False,
             'source': '本地规则生成的 Agent 输入摘要',
             'meaning': '区域统计可能包含背景，不能作为目标位姿或抓取点。',
+            'scene_memory': {field: memory[field] for field in ('status', 'unobserved_ids', 'expired_ids') if field in memory},
             'objects': objects, 'relations': relations}
 
 
