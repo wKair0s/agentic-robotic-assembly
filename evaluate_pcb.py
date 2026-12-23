@@ -52,6 +52,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('annotations', type=Path)
     parser.add_argument('--output', type=Path, default=Path('build/pcb-eval'))
+    parser.add_argument('--reference', type=Path, default=Path('models/reference.json'))
     args = parser.parse_args()
-    evaluate(Path('captures'), Path('models/reference.json'),
+    evaluate(Path('captures'), args.reference,
              json.loads(args.annotations.read_text(encoding='utf-8-sig')), args.output)
