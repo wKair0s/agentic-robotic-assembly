@@ -49,3 +49,11 @@
 在项目目录运行 `.\.venv\Scripts\python.exe live_observe.py --interval 10`，Ctrl+C 停止。`--count 2` 限制帧数，间隔为两次采集开始的最小间隔，实际速度受处理耗时影响。每帧保存在 captures 下，包含 workspace_scene.json 和 grasp_candidates.json。首次需先用 run-capture.ps1 构建原生程序。相机需要可访问且未被其他程序独占。仅分析本地已有结果可用 `--replay captures/<采集目录>`。
 
 20261223-140749、140759 连续两帧通过，最近一帧检测到 5 个实例，包括 2 个 PCB 候选，画面目视有 3 块疑似 PCB。检测使用已有 YOLOE 实物提示，Codex 未自动常驻或自动观看。候选记录给出可见表面样本及未知项，抓取位姿始终为空。需要实际夹爪参数、掩码与可抓取面、遮挡和碰撞检查、标定及可达性评估后才能形成可靠的抓取规划。禁止依据当前候选直接执行。系统不连接机械臂。持续采集会累积磁盘数据。
+
+## 具身操作架构研究
+
+- [x] 调研 ConceptGraphs、SayCan、VoxPoser、OpenVLA、Open X-Embodiment 与异步 VLA，详见 docs/embodied-research.md。
+- [x] 文字模型输入裁剪邻近关系，完整场景数据保留本地。15 个对象的回放关系 105→31，JSON 34646→11729 字节，模型质量和 token 数尚未实测。
+- [ ] 逐帧稳定 ID、目标移动/失踪检测、过期场景失效机制。
+- [ ] 各处理阶段耗时与时效统计、随机布局独立评估。
+- [ ] 任务相关场景选择、技能接口和前置条件、非执行模式验证。

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from scene_brief import build_brief
-from agent_planner import review
+from agent_planner import review, compact_brief
 
 class Response:
     def __enter__(self): return self
@@ -13,6 +13,15 @@ class Response:
         return json.dumps({'choices':[{'message':{'content':json.dumps(answer,ensure_ascii=False)}}]}).encode()
 
 class Tests(unittest.TestCase):
+    def test_compact_keeps_objects_and_limits_relations(self):
+        objects = [{'id': str(i), 'label': 'x', 'bbox_rgb_xyxy': [i*10, 0, i*10+4, 4]} for i in range(10)]
+        relations = [{'from_id': str(i), 'to_id': str(j)} for i in range(10) for j in range(i+1, 10)]
+        brief = {'objects': objects, 'relations': relations, 'capture_folder': 'demo', 'meaning': 'uncertain'}
+        result = compact_brief(brief)
+        self.assertEqual(len(result['objects']), 10)
+        self.assertLessEqual(len(result['relations']), 30)
+        self.assertTrue(any('未列关系' in text for text in result['limits']))
+
     def test_unknown_depth_and_external_review(self):
         scene={'capture_folder':'demo','objects':[{'id':'1','label':'PCB','bbox_rgb_undistorted_xyxy':[1,2,10,11],
                'valid_depth_fraction':0.1,'region_observation':{'region_xyz_median_mm':[1,2,3]}}], 'relations':[], 'table_plane':{}}
