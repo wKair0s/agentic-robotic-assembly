@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from workspace_scene import make_scene
 from deepseek_vision import detect as deepseek_detect
+from scene_brief import save_brief
+from agent_planner import review as agent_review
 
 
 def write_plan(folder, scene):
@@ -46,6 +48,7 @@ def main():
     parser.add_argument('--backend', choices=['yolo', 'deepseek'], default='yolo')
     parser.add_argument('--key-file', type=Path, default=ROOT.parent.parent / 'ds_key.txt')
     parser.add_argument('--model', default='deepseek-flash')
+    parser.add_argument('--agent-review', action='store_true', help='send structured scene data to DeepSeek for a text review')
     args = parser.parse_args()
     if args.interval <= 0 or args.count < 0:
         parser.error('interval must be positive and count nonnegative')
@@ -57,6 +60,10 @@ def main():
         else:
             scene = json.loads((folder / 'workspace_scene.json').read_text(encoding='utf-8'))
         print(write_plan(folder, scene), flush=True)
+        brief_path = save_brief(folder, scene)
+        print(brief_path, flush=True)
+        if args.agent_review:
+            print(agent_review(folder, json.loads(brief_path.read_text(encoding='utf-8')), args.key_file, args.model), flush=True)
         return
     executable = ROOT / 'build' / 'Release' / 'fm811_capture.exe'
     if not executable.exists():
@@ -72,7 +79,11 @@ def main():
             detections = deepseek_detect(folder, args.key_file, args.model) if args.backend == 'deepseek' else None
             scene = make_scene(folder, detections_path=detections)
             plan = write_plan(folder, scene)
+            brief = save_brief(folder, scene)
+            if args.agent_review:
+                agent_review(folder, json.loads(brief.read_text(encoding='utf-8')), args.key_file, args.model)
             print(f'Observation ready: {plan}', flush=True)
+            print(f'Agent input ready: {brief}', flush=True)
         except (subprocess.SubprocessError, OSError, ValueError, RuntimeError) as exc:
             print(f'Observation failed: {exc}', file=sys.stderr, flush=True)
             raise SystemExit(1) from exc

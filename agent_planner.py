@@ -1,0 +1,46 @@
+"""Request a non-executable scene review from DeepSeek using local scene statistics."""
+import json
+import os
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+
+def review(folder, brief, key_file, model='deepseek-flash'):
+    key = os.environ.get('DEEPSEEK_API_KEY') or Path(key_file).read_text(encoding='utf-8-sig').strip()
+    if not key or '\n' in key:
+        raise ValueError('API key must be a single line')
+    prompt = ('你是工作台场景分析助手。依据输入的检测结果和区域统计，用中文简要描述目标相对方位、'
+              '每个候选目标的初步抓取思路和数据缺失项。区分图像方位与三维位置。'
+              '检测框可能偏移、深度混入背景，不能断言支撑关系、抓取点、位姿或可达性。'
+              '不要输出机器人指令或可执行坐标。只返回 JSON，格式为 '
+              '{"scene_summary":"...","objects":[{"id":"...","idea":"...","uncertainties":["..."]}]}。'
+              '只使用输入中的对象 ID。')
+    payload = {'model': model, 'messages': [{'role': 'system', 'content': prompt},
+        {'role': 'user', 'content': json.dumps(brief, ensure_ascii=False)}],
+        'response_format': {'type': 'json_object'}, 'temperature': 0, 'max_tokens': 2048,
+        'thinking': {'type': 'disabled'}}
+    request = Request('https://api.deepseek.com/chat/completions', data=json.dumps(payload).encode(),
+                      headers={'Authorization': 'Bearer '+key, 'Content-Type': 'application/json'}, method='POST')
+    try:
+        with urlopen(request, timeout=90) as response:
+            result = json.load(response)
+    except HTTPError as exc:
+        raise RuntimeError(f'DeepSeek HTTP {exc.code}; check key, balance and model access') from None
+    answer = json.loads(result['choices'][0]['message']['content'])
+    ids = {str(obj['id']) for obj in brief['objects']}
+    if not isinstance(answer.get('scene_summary'), str) or not isinstance(answer.get('objects'), list):
+        raise ValueError('Invalid agent response')
+    seen = set()
+    for item in answer['objects']:
+        if (not isinstance(item, dict) or str(item.get('id')) not in ids or str(item['id']) in seen
+                or not isinstance(item.get('idea'), str) or not isinstance(item.get('uncertainties'), list)
+                or not all(isinstance(value, str) for value in item['uncertainties'])):
+            raise ValueError('Invalid agent object response')
+        seen.add(str(item['id']))
+    output = {'capture_folder': brief['capture_folder'], 'execution_enabled': False,
+              'model': model, 'warning': '模型意见未经验证，不可作为执行指令。',
+              'review': answer, 'usage': result.get('usage')}
+    path = Path(folder) / 'agent_review.json'
+    path.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding='utf-8')
+    return path
