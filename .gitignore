@@ -7,3 +7,8 @@ __pycache__/
 captures/
 first-capture/
 verified-capture/
+
+models/
+*.pt
+*.ts
+runs/

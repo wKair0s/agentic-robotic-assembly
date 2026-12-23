@@ -3,12 +3,13 @@ import argparse
 import json
 from pathlib import Path
 import numpy as np
+from semantic import WEIGHTS, detect
 from table_geometry import table_geometry
 from PIL import Image, ImageDraw, ImageFont
 from depth_to_rgb import process as register_depth
 
 
-def make_scene(folder, detections_path=None):
+def make_scene(folder, detections_path=None, reference=None):
     folder = folder.resolve()
     if not (folder / 'depth_on_rgb16.png').exists():
         register_depth(folder)
@@ -42,34 +43,48 @@ def make_scene(folder, detections_path=None):
     font_path = Path('C:/Windows/Fonts/msyh.ttc')
     font = ImageFont.truetype(str(font_path), 16) if font_path.exists() else ImageFont.load_default()
     plane, candidates = table_geometry(folder, z, valid, k, draw)
+    source_name = 'external detections' if detections_path else 'none'
+    local_reference = WEIGHTS.parent / 'reference.json'
+    if reference is None and local_reference.exists():
+        reference = local_reference
+    if not detections_path and WEIGHTS.exists():
+        detections = detect(rgb, plane['roi_xy'], folder, reference)
+        source_name = WEIGHTS.name + ('/visual' if reference else '/text')
     objects = []
     for i, detection in enumerate(detections, 1):
         box = detection['bbox_xyxy']
         if len(box) != 4 or any(type(v) is not int for v in box): raise ValueError('Bounding boxes must contain four integers')
         x0, y0, x1, y1 = box
         if not (0 <= x0 < x1 <= w and 0 <= y0 < y1 <= h): raise ValueError(f'Invalid bbox {box}')
-        ys, xs = np.nonzero(valid[y0:y1, x0:x1])
+        mask = detection.get('mask') if not detections_path else None
+        selected = valid[y0:y1, x0:x1].copy()
+        area = selected.size
+        if mask is not None:
+            selected &= mask[y0:y1, x0:x1]
+            area = int(mask.sum())
+        ys, xs = np.nonzero(selected)
         xs, ys = xs+x0, ys+y0
         values = z[ys, xs]
-        fraction = len(values) / ((x1-x0)*(y1-y0))
+        fraction = len(values) / area
         stats = None
         if len(values):
             xyz = np.stack(((xs-k[0,2])*values/k[0,0], (ys-k[1,2])*values/k[1,1], values), axis=1)
             stats = {'depth_p10_p50_p90_mm': np.percentile(values, [10, 50, 90]).round(2).tolist(),
                      'region_xyz_median_mm': np.median(xyz, axis=0).round(2).tolist(),
-                     'meaning': 'statistics of all valid box pixels, may include other objects and background'}
+                     'meaning': 'statistics of valid region pixels, may include other objects and background'}
         objects.append({'id': detection.get('id', str(i)), 'label': detection['label'],
                         'semantic_source': detection.get('source', 'unspecified'), 'bbox_rgb_undistorted_xyxy': box,
                         'valid_depth_pixels': int(len(values)), 'valid_depth_fraction': round(fraction, 4),
-                        'region_observation': stats, 'object_position_camera_mm': None,
-                        'height_above_table_mm': None, 'position_status': 'unverified_no_object_mask',
+                        'mask_file': detection.get('mask_file'), 'confidence': detection.get('score'),
+                        'region_pixels': area, 'region_observation': stats, 'object_position_camera_mm': None,
+                        'height_above_table_mm': None, 'position_status': 'mask_observation' if mask is not None else 'unverified_no_object_mask',
                         'supporting_surface': None})
         draw.rectangle(box, outline=(255, 80, 20), width=3)
         draw.text((x0, max(0, y0-20)), str(detection['label']), font=font, fill='yellow', stroke_width=1, stroke_fill='black')
     result = {'schema_version': 'workspace_scene_v1', 'capture_folder': folder.name,
               'timestamp_us': {'rgb': meta['rgb']['timestamp_us'], 'depth': meta['depth']['timestamp_us']},
               'image_frame': 'undistorted RGB', 'coordinate_frame': 'RGB camera optical frame, mm',
-              'robot_transform': None, 'semantic_detection_source': 'external detections' if detections else 'none',
+              'robot_transform': None, 'semantic_detection_source': source_name,
               'depth_valid_fraction': round(float(valid.mean()), 4), 'coverage_grid_4x4': coverage,
               'table_plane': plane, 'geometry_candidates': candidates,
               'objects': objects,
@@ -86,5 +101,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
     parser.add_argument('--detections', type=Path, help='Object detections in undistorted RGB coordinates')
+    parser.add_argument('--reference', type=Path, help='Reference image and example boxes JSON')
     args = parser.parse_args()
-    make_scene(args.folder, args.detections)
+    if args.reference and (args.detections or not WEIGHTS.exists()):
+        parser.error('Visual prompts require YOLOE weights and no external detections')
+    make_scene(args.folder, args.detections, args.reference)

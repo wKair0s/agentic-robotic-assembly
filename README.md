@@ -46,3 +46,9 @@ $cameraCmake = 'C:\Program Files (x86)\Microsoft Visual Studio\2019\Community\Co
 ## Python 视觉环境
 
 在本目录用 Python 3.12 执行 `python -m venv .venv`，再执行 `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`。VS Code 采集任务优先使用该环境。几何候选提取使用 OpenCV 八连通区域分析，contrib 包提供 ArUco 和 ChArUco。
+
+## P2 本地实例分割
+
+安装 requirements.txt，将 https://github.com/ultralytics/assets/releases/download/v8.3.0/yoloe-11s-seg.pt 保存为 models/yoloe-11s-seg.pt。无权重时保留几何流程。默认文字模式首次加载需下载 MobileCLIP。实物模式在 models/reference.json 中填写示例，如 {"image":"rgb_undistorted.png","objects":[{"label":"PCB","bbox_xyxy":[499,548,594,630]}]}，图片路径相对该文件，每类一个示例。也可通过 workspace_scene.py 的 --reference 指定。外部 --detections 优先。
+
+采集后查看 instances.png 和 workspace_scene.json。掩码内有效点的中位数表示可见区域。模型分数和有效深度率分别记录。权重与实拍参考图仅保存在本地。

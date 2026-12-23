@@ -1,3 +1,5 @@
-opencv-contrib-python==4.12.0.88
+opencv-python==4.12.0.88
 numpy==2.2.6
 Pillow==12.2.0
+ultralytics==8.4.254
+git+https://github.com/ultralytics/CLIP.git@90b7aac257b617c8fe7c17bffe4196b8bc9fd26a
