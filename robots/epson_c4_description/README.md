@@ -27,13 +27,13 @@
 URDF 内部采用米和弧度。实际控制器软限位和工位允许角度另行核对。若项目把 J1 操作区限制在 ±135°，应作为工位约束单独设置。六轴均为有限转角，包括 J6。
 
 - `wrist_center` 为 J4、J5、J6 轴线交点 P，固定在 link_4 上。法兰中心位于 P 沿末端方向 65 mm 处。
-- `flange` 的局部 +Z 指向法兰外侧。`tool0` 暂与其重合，零位 U/V/W 暂按 0/−90/−90°。方向和轴符号待本机 RC+ 对照。增加夹具时在法兰下另加工具坐标系。
+- `flange` 的局部 +Z 指向法兰外侧。`tool0` 与其重合，零位 U/V/W 为 0/−90/−90°。11 组 RC+ 对照支持这一约定。增加夹具时在法兰下另加工具坐标系。
 - 未知的关节输出力矩上限使用 `effort="0"` 占位，未填入分连杆质量、质心、惯量、摩擦、电机或控制器参数。当前不适合接触动力学、力控、强化学习训练或下发运动。
 - 完整版外壳由各原始三角网格的支撑平面围成，增加 0.05 mm 数值余量，构建时检查原网格顶点包含关系。单个凸包会填平凹槽，可能误报干涉。余量不代表实机安全间距。未验证相邻连杆、自碰撞、线缆、夹具及实际工位。
 
 ## RC+ 虚拟控制器对照
 
-选 C4-A601S 台装，Tool 0，Local 0，基座世界系，无其他偏置。在独立的 RC+ 虚拟项目中加入 `C4Check.prg`，调用 `C4Check`。根据 [SPEL+ JA 函数](https://download.epson.biz/robots/data/us/English/SPEL%2BRef75.pdf#page=424)，程序只计算并打印指定关节角对应的点，不发运动命令，也不覆盖点表。此程序尚未在 RC+ 编译或运行。如不能直接导入，可按 `rcplus_template.csv` 导出同样的字段。
+选 C4-A601S 台装，Tool 0，Local 0，基座世界系，无其他偏置。在独立的 RC+ 虚拟项目中加入 `C4Check.prg`，调用 `C4Check`。根据 [SPEL+ JA 函数](https://download.epson.biz/robots/data/us/English/SPEL%2BRef75.pdf#page=424)，程序只计算并打印指定关节角对应的点，不发运动命令，也不覆盖点表。如不能直接导入，可按 `rcplus_template.csv` 导出同样的字段。
 
 将输出的表头和数据行以 UTF-8 保存到 `rcplus.csv`，排除提示行。角度单位为度，位置单位为毫米，使用小数点。零位 J5 为 0 时 J4/J6 共轴，保留原始输入角。组合姿态包含非零 J5，可用于分辨腕部两轴。校验按 [RC+ 用户指南第 230 页](https://download.epson.biz/robots/data/ww/English/EPSONRC%2BUsersGuide75.pdf#page=248) 用 Rz(U) Ry(V) Rx(W) 组合，取相对旋转角比较以兼容多组等价欧拉角。
 
@@ -46,6 +46,8 @@ python verify.py
 python verify.py --rcplus rcplus.csv
 ```
 
+本轮 RC+ 虚拟控制器输出 11 组，yourdfpy 和 MuJoCo 4.2.0 均通过，最大位置差 0.0005132 mm，最大姿态差 0.00033664°。如需复测，在上述环境另装 `mujoco==4.2.0`，执行 `python verify_mujoco.py rcplus.csv --report result.csv`。输出文件必须是新文件。无 CAD 网格时加 `--lite`。仅调用正运动学，未验证动力学或实机精度。
+
 ## 重建与验证
 
 使用 Python 3.12。先从上面的 Epson 型号页取得 3D STEP 压缩包，选取 `c4-a600s_asm.stp`。脚本会校验已核实的 SHA256。若厂商更新了文件，需重新检查零位、轴向与分件。重建可选网页需要 Three.js 经典全局构建及同目录的 `LICENSE-three.txt`。
@@ -56,4 +58,4 @@ python verify.py
 python preview.py /path/to/three.min.js
 ```
 
-不传 STEP 时只重建轻量版。校验程序用 yourdfpy 读取实际 URDF 并检查关节限位、几何加载、零位、水平伸展、J3 两端对应的 DXF 半径和 256 组随机姿态。随机对照采用解析几何公式，与 URDF 共用名义尺寸和轴向假设，仍需 RC+ 外部数据核对。
+不传 STEP 时只重建轻量版。校验程序用 yourdfpy 读取实际 URDF 并检查关节限位、几何加载、零位、水平伸展、J3 两端对应的 DXF 半径和 256 组随机姿态。随机对照采用解析几何公式，与 URDF 共用名义尺寸和轴向假设，外部对照结果见上节。
