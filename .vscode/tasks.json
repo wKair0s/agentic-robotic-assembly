@@ -2,6 +2,14 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "C4: M3 MuJoCo simulation",
+            "type": "process",
+            "command": "${workspaceFolder}/robots/epson_c4_description/.venv/Scripts/python.exe",
+            "args": ["m3.py"],
+            "options": { "cwd": "${workspaceFolder}/robots/epson_c4_description" },
+            "problemMatcher": []
+        },
+        {
             "label": "FM811: Build and capture",
             "type": "process",
             "command": "powershell.exe",

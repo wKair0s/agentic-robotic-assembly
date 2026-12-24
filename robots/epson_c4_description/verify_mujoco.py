@@ -11,7 +11,7 @@ from scipy.spatial.transform import Rotation
 HERE = Path(__file__).resolve().parent
 
 
-def load_model(path):
+def description(path):
     root = ET.parse(path).getroot()
     # Keep the fixed Tool 0 frame. Import the collision shapes for inertia
     # placeholders only. This test never steps the dynamics.
@@ -23,7 +23,12 @@ def load_model(path):
         key = f'part{i}.stl'
         assets[key] = (path.parent / node.get('filename')).read_bytes()
         node.set('filename', key)
-    return mj.MjModel.from_xml_string(ET.tostring(root, encoding='unicode'), assets=assets)
+    return ET.tostring(root, encoding='unicode'), assets
+
+
+def load_model(path):
+    xml, assets = description(path)
+    return mj.MjModel.from_xml_string(xml, assets=assets)
 
 
 def verify(path, report, lite):
