@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Epson C4-A601S · 六轴运动学模型</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;color:#1a3546;background:#edf3f6}
+header,section,hgroup,.row,nav{display:flex;align-items:center}header{height:74px;justify-content:space-between;padding:0 3.2vw;background:white;border-bottom:1px solid #d6e4e9}
+strong{font-size:21px;letter-spacing:.2px}header span{font-size:14px;margin-left:18px;color:#567081}small{font-size:12px;color:#697f8c}
+.badge{color:#006755;font-size:13px;background:#e5f6ef;padding:5px 12px;border-radius:18px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 350px;height:calc(100dvh - 74px)}
+#stage{position:relative;min-height:420px;overflow:hidden;cursor:grab;background:radial-gradient(ellipse at 50% 46%,#fff,#e4edf2);touch-action:none}
+canvas{display:block;position:absolute;inset:0}#hud{position:absolute;left:24px;bottom:20px;pointer-events:none;z-index:2;background:#ffffffed;border:1px solid #d1dfe5;border-radius:12px;padding:12px 18px;font-variant-numeric:tabular-nums}
+nav{position:absolute;top:20px;left:22px;gap:6px;z-index:3}button{font:inherit;border:1px solid #c7d7df;border-radius:6px;background:#fff;color:#31566a;padding:6px 13px;cursor:pointer}button:hover,button.on{color:#fff;background:#176c74;border-color:#176c74}
+aside{background:#fff;border-left:1px solid #d6e4e9;overflow:auto;padding:21px 24px}h2{font-size:16px;margin:0}section{gap:6px;margin-top:11px;flex-wrap:wrap}
+#joints{margin:15px 0}label{display:block}input[type=range]{width:100%;accent-color:#167d83;cursor:ew-resize;height:16px;margin:5px 0 0}input[type=number]{width:74px;border:1px solid #cfdee3;border-radius:5px;text-align:right;color:#16475e;padding:4px;font:14px Consolas,monospace}
+.row{justify-content:space-between;margin-top:9px}b{font-weight:600}input[type=checkbox]{accent-color:#167d83}#coords{display:grid;grid-template-columns:88px repeat(3,68px);text-align:right;gap:3px 8px;font:14px/1.5 Consolas,monospace}#coords b{text-align:left;font:13px/1.6 "Microsoft YaHei",sans-serif}#coords span{white-space:nowrap}.tips{margin-top:17px;border-top:1px solid #e6eef1;padding-top:14px;color:#5b7381;font-size:13px}
+@media(max-width:820px){header{height:60px}strong{font-size:17px}header span{display:none}main{display:block;height:auto}#stage{height:62dvh}aside{border:0}#hud{left:8px;bottom:6px;padding:7px 10px}#coords{grid-template-columns:72px repeat(3,60px)}nav{top:8px;left:8px}button{padding:5px 10px}}
+</style></head><body>
+<header><div><strong>Epson C4-A601S</strong><span>六轴运动学模型</span></div><div class="badge">离线预览 · 无控制连接</div></header>
+<main><div id="stage"><nav><button id="iso" class="on">立体</button><button id="side">侧视</button><button id="top">俯视</button></nav>
+<div id="hud"><div id="coords"><b>基座系 mm</b><span style="color:#cc4b3b">X</span><span style="color:#00835e">Y</span><span style="color:#2e6cca">Z</span>
+<b style="color:#097b86">腕心 P</b><span></span><span></span><span></span>
+<b style="color:#be620d">法兰中心</b><span></span><span></span><span></span></div></div></div>
+<aside><h2>关节角度</h2><section id="presets"><button>全零</button><button>水平伸展</button><button>法兰朝下</button></section>
+<div id="joints"></div><section><label><input id="showAxis" type="checkbox" checked> 坐标轴</label><label><input id="showHull" type="checkbox"> 碰撞外壳</label><label><input id="showChain" type="checkbox"> 关节连线</label></section>
+<div class="tips">拖动画面旋转，滚轮缩放。网格间距 100 mm。基座原点位于安装面中心，零位朝 +Y。<p>角度范围按台装标准型设置。此页只展示几何关系，未判断自碰撞、工位干涉及轨迹可执行性。</p></div></aside></main>
+<script>/*
+/*NOTICE*/
+*/
+/*LIBRARY*/</script>
+<script>
+const model=/*MODEL*/;
+const el=id=>document.getElementById(id), box=el('stage'), scene=new THREE.Scene(), camera=new THREE.OrthographicCamera(-1,1,1,-1,0.01,20);
+camera.up.set(0,0,1);
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));box.appendChild(renderer.domElement);
+const grid=new THREE.GridHelper(2,20,0x9fb4c1,0xc8d8df);
+grid.rotation.x=Math.PI/2;grid.position.z=-.001;scene.add(grid);
+const light=new THREE.HemisphereLight(0xffffff,0x9ab2c6,1.9);light.position.set(0,0,2);scene.add(light);
+for(const [x,y,z,k] of [[-3,2,4,2.1],[2,-3,1,1.1]]){
+ const d=new THREE.DirectionalLight(0xffffff,k);d.position.set(x,y,z);scene.add(d);
+}
+function geometry(data){
+ const raw=atob(data),bytes=Uint8Array.from(raw,c=>c.charCodeAt(0)),view=new DataView(bytes.buffer),n=view.getUint32(80,true);
+ const position=new Float32Array(n*9);
+ for(let i=0;i<n;i++)for(let j=0;j<9;j++)position[i*9+j]=view.getFloat32(96+50*i+4*j,true);
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(position,3));g.computeVertexNormals();return g;
+}
+const nodes={base_link:new THREE.Group()},hulls=[],visuals=[],joints=[],q=[0,0,0,0,0,0],rad=Math.PI/180;
+scene.add(nodes.base_link);
+for(const j of model.joints){
+ const child=nodes[j.to]=new THREE.Group();nodes[j.from].add(child);child.position.set(...j.offset);
+ child.rotation.set(...j.rpy,'ZYX');
+ if(j.axis)joints.push({...j,child,base:child.quaternion.clone()});
+}
+for(const [name,item] of Object.entries(model.links)){
+ const color=new THREE.Color().setRGB(...item.color,THREE.SRGBColorSpace);
+ const mesh=new THREE.Mesh(geometry(item.visual),new THREE.MeshStandardMaterial({color,roughness:.68,metalness:.12,side:THREE.DoubleSide}));
+ const hull=new THREE.Mesh(geometry(item.collision),new THREE.MeshBasicMaterial({color:0x04819a,transparent:true,opacity:.27,depthWrite:false}));
+ nodes[name].add(mesh,hull);visuals.push(mesh);hulls.push(hull);
+}
+const axes=new THREE.Group();scene.add(axes);
+const a=new THREE.AxesHelper(.16);a.position.set(0,0,.002);axes.add(a);
+const tip=new THREE.AxesHelper(.105);nodes.flange.add(tip);
+const markers=new THREE.Group();scene.add(markers);
+function dot(color,size){
+ const m=new THREE.Mesh(new THREE.SphereGeometry(size,20,16),new THREE.MeshBasicMaterial({color,depthTest:false}));m.renderOrder=5;markers.add(m);return m;
+}
+const pDot=dot(0x09808d,.008),fDot=dot(0xe47c19,.008),chain=new THREE.Group();scene.add(chain);
+const spine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0x156686,depthTest:false}));spine.renderOrder=4;chain.add(spine);
+const controls=[],titles=['基座','肩部','肘部','前臂旋转','腕部俯仰','法兰旋转'];
+function update(){
+ joints.forEach((j,i)=>{
+  j.child.quaternion.copy(j.base).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...j.axis),q[i]*rad));
+  controls[i].slider.value=q[i];controls[i].num.value=q[i];
+ });
+ scene.updateMatrixWorld(true);
+ const world=id=>nodes[id].getWorldPosition(new THREE.Vector3());
+ const pos=[world('wrist_center'),world('flange')];pDot.position.copy(pos[0]);fDot.position.copy(pos[1]);
+ const values=pos.flatMap(p=>p.toArray()).map(n=>(Math.abs(n)<.00005?0:n*1000).toFixed(1));
+ [...el('coords').querySelectorAll('span')].slice(3).forEach((s,i)=>s.textContent=values[i]);
+ spine.geometry.dispose();spine.geometry=new THREE.BufferGeometry().setFromPoints([world('base_link'),...joints.map(j=>world(j.to))]);
+ hulls.forEach(m=>m.visible=el('showHull').checked);
+ axes.visible=tip.visible=el('showAxis').checked;chain.visible=el('showChain').checked;
+ renderer.render(scene,camera);
+}
+joints.forEach((j,i)=>{
+ const lo=Math.round(j.limits[0]/rad),hi=Math.round(j.limits[1]/rad);
+ const row=document.createElement('div');
+ row.innerHTML='<div class="row"><b>J'+(i+1)+'　'+titles[i]+'</b><small>'+lo+'° ~ '+hi+'°</small><input type="number" value="0" aria-label="J'+(i+1)+' 数值"></div><input type="range" aria-label="J'+(i+1)+' 角度">';
+ const [num,slider]=row.querySelectorAll('input');controls.push({num,slider});
+ for(const input of [num,slider]){
+  input.min=lo;input.max=hi;input.step=0.1;
+  input.addEventListener(input===num?'change':'input',()=>{q[i]=Math.min(hi,Math.max(lo,+input.value||0));update()});
+ }
+ el('joints').appendChild(row);
+});
+['showHull','showAxis','showChain'].forEach(id=>el(id).onchange=update);
+const presets=[[0,0,0,0,0,0],[0,-90,90,0,0,0],[0,-45,0,0,-45,0]];
+[...el('presets').children].forEach((b,i)=>b.onclick=()=>{q.splice(0,6,...presets[i]);update()});
+let az,alt,size,focus=new THREE.Vector3(),drag;
+function draw(){
+ const w=box.clientWidth,h=box.clientHeight,ext=Math.max(size,size*h/w)/2;
+ camera.left=-ext*w/h;camera.right=-camera.left;camera.bottom=-ext;camera.top=ext;camera.updateProjectionMatrix();
+ camera.position.set(3*Math.cos(az)*Math.cos(alt),3*Math.sin(az)*Math.cos(alt),3*Math.sin(alt)).add(focus);camera.lookAt(focus);update();
+}
+function view(id){
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.id===id));
+ az=id==='top'?-Math.PI/2:id==='side'?Math.PI:Math.PI-.58;
+ alt=id==='top'?Math.PI/2-.0001:id==='side'?0:.32;size=id==='top'?1.36:1.08;
+ focus.set(0,.13,.31);draw();
+}
+for(let id of ['iso','side','top'])el(id).onclick=()=>view(id);
+renderer.domElement.onpointerdown=e=>{renderer.domElement.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,az,alt]};
+renderer.domElement.onpointerup=renderer.domElement.onpointercancel=()=>drag=null;
+renderer.domElement.onpointermove=e=>{
+ if(!drag)return;az=drag[2]-(e.clientX-drag[0])*.009;alt=Math.min(1.5706,Math.max(-1.48,drag[3]+(e.clientY-drag[1])*.008));draw()
+};
+box.onwheel=e=>{e.preventDefault();size=Math.max(.24,Math.min(3,size*Math.exp(.001*e.deltaY)));draw()};
+new ResizeObserver(()=>{renderer.setSize(box.clientWidth,box.clientHeight);draw()}).observe(box);
+view('iso');
+</script></body></html>

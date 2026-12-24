@@ -1,0 +1,303 @@
+<?xml version="1.0"?>
+<robot name="epson_c4_a601s">
+  <!-- Tabletop, SI. Kinematics only. effort=0 is unknown. No controller interface. -->
+  <link name="base_link">
+    <visual name="base_link_visual_0">
+      <origin xyz="0 0 0.098" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.086" length="0.196" />
+      </geometry>
+      <material name="coat_0_0">
+        <color rgba="0.203921568627451 0.301960784313725 0.388235294117647 1" />
+      </material>
+    </visual>
+    <visual name="base_link_visual_1">
+      <origin xyz="0 -0.141 0.094" rpy="0 0 0" />
+      <geometry>
+        <box size="0.1 0.117 0.092" />
+      </geometry>
+      <material name="coat_0_1">
+        <color rgba="0.203921568627451 0.301960784313725 0.388235294117647 1" />
+      </material>
+    </visual>
+    <collision name="base_link_collision_0">
+      <origin xyz="0 0 0.098" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.086" length="0.196" />
+      </geometry>
+    </collision>
+    <collision name="base_link_collision_1">
+      <origin xyz="0 -0.141 0.094" rpy="0 0 0" />
+      <geometry>
+        <box size="0.1 0.117 0.092" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="link_1">
+    <visual name="link_1_visual_0">
+      <origin xyz="0 0 0.058" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.078" length="0.114" />
+      </geometry>
+      <material name="coat_1_0">
+        <color rgba="0.756862745098039 0.831372549019608 0.894117647058824 1" />
+      </material>
+    </visual>
+    <visual name="link_1_visual_1">
+      <origin xyz="0 0.1 0.123" rpy="0 1.5707963267949 0" />
+      <geometry>
+        <cylinder radius="0.058" length="0.198" />
+      </geometry>
+      <material name="coat_1_1">
+        <color rgba="0.756862745098039 0.831372549019608 0.894117647058824 1" />
+      </material>
+    </visual>
+    <visual name="link_1_visual_2">
+      <origin xyz="0 0.048 0.085" rpy="0 0 0" />
+      <geometry>
+        <box size="0.115 0.125 0.094" />
+      </geometry>
+      <material name="coat_1_2">
+        <color rgba="0.756862745098039 0.831372549019608 0.894117647058824 1" />
+      </material>
+    </visual>
+    <collision name="link_1_collision_0">
+      <origin xyz="0 0 0.058" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.078" length="0.114" />
+      </geometry>
+    </collision>
+    <collision name="link_1_collision_1">
+      <origin xyz="0 0.1 0.123" rpy="0 1.5707963267949 0" />
+      <geometry>
+        <cylinder radius="0.058" length="0.198" />
+      </geometry>
+    </collision>
+    <collision name="link_1_collision_2">
+      <origin xyz="0 0.048 0.085" rpy="0 0 0" />
+      <geometry>
+        <box size="0.115 0.125 0.094" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint_1" type="revolute">
+    <parent link="base_link" />
+    <child link="link_1" />
+    <origin xyz="0 0 0.197" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.9670597283903604" upper="2.9670597283903604" velocity="7.853981633974483" effort="0" />
+  </joint>
+  <link name="link_2">
+    <visual name="link_2_visual_0">
+      <origin xyz="0 0 0" rpy="0 1.5707963267949 0" />
+      <geometry>
+        <cylinder radius="0.059" length="0.122" />
+      </geometry>
+      <material name="coat_2_0">
+        <color rgba="0.890196078431372 0.92156862745098 0.945098039215686 1" />
+      </material>
+    </visual>
+    <visual name="link_2_visual_1">
+      <origin xyz="0 0 0.125" rpy="0 0 0" />
+      <geometry>
+        <box size="0.106 0.106 0.25" />
+      </geometry>
+      <material name="coat_2_1">
+        <color rgba="0.890196078431372 0.92156862745098 0.945098039215686 1" />
+      </material>
+    </visual>
+    <visual name="link_2_visual_2">
+      <origin xyz="0 0 0.25" rpy="0 1.5707963267949 0" />
+      <geometry>
+        <cylinder radius="0.049" length="0.135" />
+      </geometry>
+      <material name="coat_2_2">
+        <color rgba="0.890196078431372 0.92156862745098 0.945098039215686 1" />
+      </material>
+    </visual>
+    <collision name="link_2_collision_0">
+      <origin xyz="0 0 0" rpy="0 1.5707963267949 0" />
+      <geometry>
+        <cylinder radius="0.059" length="0.122" />
+      </geometry>
+    </collision>
+    <collision name="link_2_collision_1">
+      <origin xyz="0 0 0.125" rpy="0 0 0" />
+      <geometry>
+        <box size="0.106 0.106 0.25" />
+      </geometry>
+    </collision>
+    <collision name="link_2_collision_2">
+      <origin xyz="0 0 0.25" rpy="0 1.5707963267949 0" />
+      <geometry>
+        <cylinder radius="0.049" length="0.135" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint_2" type="revolute">
+    <parent link="link_1" />
+    <child link="link_2" />
+    <origin xyz="0 0.1 0.123" rpy="0 0 0" />
+    <axis xyz="1 0 0" />
+    <limit lower="-2.792526803190927" upper="1.1344640137963142" velocity="7.853981633974483" effort="0" />
+  </joint>
+  <link name="link_3">
+    <visual name="link_3_visual_0">
+      <origin xyz="0 0 0" rpy="0 1.5707963267949 0" />
+      <geometry>
+        <cylinder radius="0.062" length="0.13" />
+      </geometry>
+      <material name="coat_3_0">
+        <color rgba="0.803921568627451 0.862745098039216 0.913725490196078 1" />
+      </material>
+    </visual>
+    <visual name="link_3_visual_1">
+      <origin xyz="0 -0.044 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.116 0.084 0.112" />
+      </geometry>
+      <material name="coat_3_1">
+        <color rgba="0.803921568627451 0.862745098039216 0.913725490196078 1" />
+      </material>
+    </visual>
+    <collision name="link_3_collision_0">
+      <origin xyz="0 0 0" rpy="0 1.5707963267949 0" />
+      <geometry>
+        <cylinder radius="0.062" length="0.13" />
+      </geometry>
+    </collision>
+    <collision name="link_3_collision_1">
+      <origin xyz="0 -0.044 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.116 0.084 0.112" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint_3" type="revolute">
+    <parent link="link_2" />
+    <child link="link_3" />
+    <origin xyz="0 0 0.25" rpy="0 0 0" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.8901179185171081" upper="3.9269908169872414" velocity="8.970992355250853" effort="0" />
+  </joint>
+  <link name="link_4">
+    <visual name="link_4_visual_0">
+      <origin xyz="0 0.0735 0" rpy="-1.5707963267949 0 0" />
+      <geometry>
+        <cylinder radius="0.048" length="0.146" />
+      </geometry>
+      <material name="coat_4_0">
+        <color rgba="0.929411764705882 0.952941176470588 0.968627450980392 1" />
+      </material>
+    </visual>
+    <visual name="link_4_visual_1">
+      <origin xyz="0 0.1675 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.078 0.088 0.062" />
+      </geometry>
+      <material name="coat_4_1">
+        <color rgba="0.929411764705882 0.952941176470588 0.968627450980392 1" />
+      </material>
+    </visual>
+    <collision name="link_4_collision_0">
+      <origin xyz="0 0.0735 0" rpy="-1.5707963267949 0 0" />
+      <geometry>
+        <cylinder radius="0.048" length="0.146" />
+      </geometry>
+    </collision>
+    <collision name="link_4_collision_1">
+      <origin xyz="0 0.1675 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.078 0.088 0.062" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint_4" type="revolute">
+    <parent link="link_3" />
+    <child link="link_4" />
+    <origin xyz="0 0.0625 0" rpy="0 0 0" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-3.490658503988659" upper="3.490658503988659" velocity="9.686577348568528" effort="0" />
+  </joint>
+  <link name="link_5">
+    <visual name="link_5_visual_0">
+      <origin xyz="0 0 0" rpy="0 1.5707963267949 0" />
+      <geometry>
+        <cylinder radius="0.0315" length="0.06" />
+      </geometry>
+      <material name="coat_5_0">
+        <color rgba="0.568627450980392 0.674509803921569 0.749019607843137 1" />
+      </material>
+    </visual>
+    <visual name="link_5_visual_1">
+      <origin xyz="0 0.033 0" rpy="-1.5707963267949 0 0" />
+      <geometry>
+        <cylinder radius="0.027" length="0.05" />
+      </geometry>
+      <material name="coat_5_1">
+        <color rgba="0.568627450980392 0.674509803921569 0.749019607843137 1" />
+      </material>
+    </visual>
+    <collision name="link_5_collision_0">
+      <origin xyz="0 0 0" rpy="0 1.5707963267949 0" />
+      <geometry>
+        <cylinder radius="0.0315" length="0.06" />
+      </geometry>
+    </collision>
+    <collision name="link_5_collision_1">
+      <origin xyz="0 0.033 0" rpy="-1.5707963267949 0 0" />
+      <geometry>
+        <cylinder radius="0.027" length="0.05" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint_5" type="revolute">
+    <parent link="link_4" />
+    <child link="link_5" />
+    <origin xyz="0 0.1875 0" rpy="0 0 0" />
+    <axis xyz="1 0 0" />
+    <limit lower="-2.356194490192345" upper="2.356194490192345" velocity="9.686577348568528" effort="0" />
+  </joint>
+  <link name="link_6">
+    <visual name="link_6_visual_0">
+      <origin xyz="0 -0.0045 0" rpy="-1.5707963267949 0 0" />
+      <geometry>
+        <cylinder radius="0.03" length="0.009" />
+      </geometry>
+      <material name="coat_6_0">
+        <color rgba="0.188235294117647 0.266666666666667 0.337254901960784 1" />
+      </material>
+    </visual>
+    <collision name="link_6_collision_0">
+      <origin xyz="0 -0.0045 0" rpy="-1.5707963267949 0 0" />
+      <geometry>
+        <cylinder radius="0.03" length="0.009" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint_6" type="revolute">
+    <parent link="link_5" />
+    <child link="link_6" />
+    <origin xyz="0 0.065 0" rpy="0 0 0" />
+    <axis xyz="0 -1 0" />
+    <limit lower="-6.283185307179586" upper="6.283185307179586" velocity="12.566370614359172" effort="0" />
+  </joint>
+  <link name="wrist_center" />
+  <joint name="wrist_center_fixed" type="fixed">
+    <parent link="link_4" />
+    <child link="wrist_center" />
+    <origin xyz="0 0.1875 0" rpy="0 0 0" />
+  </joint>
+  <link name="flange" />
+  <joint name="flange_fixed" type="fixed">
+    <parent link="link_6" />
+    <child link="flange" />
+    <origin xyz="0 0 0" rpy="-1.5707963267949 -1.5707963267949 0" />
+  </joint>
+  <link name="tool0" />
+  <joint name="tool0_fixed" type="fixed">
+    <parent link="flange" />
+    <child link="tool0" />
+    <origin xyz="0 0 0" rpy="0 0 0" />
+  </joint>
+</robot>

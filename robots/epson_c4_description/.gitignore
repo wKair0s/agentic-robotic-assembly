@@ -1,0 +1,7 @@
+# Local CAD build, optional previews and actual controller samples
+meshes/
+epson_c4_a601s.urdf
+C4-preview.html
+*.zip
+*.csv
+!rcplus_template.csv
