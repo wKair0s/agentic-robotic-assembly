@@ -65,6 +65,22 @@ class Motion(unittest.TestCase):
                 self.r.move_joints([1] * 6, **kw)
         self.assertEqual(before, self.r.state())
 
+    def test_near_base_pose_from_zero(self):
+        for x in (200, -200):
+            with self.subTest(x=x):
+                self.r.reset()
+                goal = [x, 45, 255, 90, 0, 180]
+                self.r.move_pose(goal)
+                state = self.r.run()
+                self.assertEqual(state["status"], "done", state)
+                self.assertFalse(state["contacts"])
+                actual = state["tool0_mm_deg"]
+                np.testing.assert_allclose(actual[:3], goal[:3], atol=0.01)
+                target, reached = Rotation.from_euler(
+                    "ZYX", [goal[3:], actual[3:]], degrees=True
+                )
+                self.assertLess((target.inv() * reached).magnitude(), 1e-4)
+
     def test_contact(self):
         r = self.r
         q = [0, -120, 0, 0, 0, 0]

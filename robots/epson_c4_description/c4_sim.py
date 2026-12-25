@@ -183,6 +183,9 @@ class C4Sim:
             return np.r_[(xyz - goal[:3]) / 100, (desired.inv() * rot).as_rotvec()]
 
         yaw = np.degrees(np.arctan2(-wrist[0], wrist[1]))
+        # Near the base the wrist may only be reachable across the shoulder.
+        # Face away from the wrist and fold J3 back over the base.
+        opposite = yaw - 180 if yaw >= 0 else yaw + 180
         seeds = [
             self.data.qpos.copy(),
             *[
@@ -195,6 +198,8 @@ class C4Sim:
                     (-100, 150, 0, 60, 0),
                 ]
             ],
+            np.radians([opposite, 40, 190, 0, 40, -opposite]),
+            np.radians([opposite, 40, 190, 180, -40, -yaw]),
         ]
         lo, hi = self.model.jnt_range.T
         for seed in seeds:

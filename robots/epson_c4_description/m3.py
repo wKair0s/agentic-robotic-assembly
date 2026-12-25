@@ -201,7 +201,7 @@ def desktop(robot, smoke=None):
             message.set("执行中，等待到位后再发下一条指令")
         except (RuntimeError, ValueError) as exc:
             pending.clear()
-            message.set(str(exc))
+            message.set(f"本次未执行 · {exc}")
 
     def start(rows):
         if robot.status == "moving":
@@ -327,8 +327,15 @@ def desktop(robot, smoke=None):
             stats.config(
                 text=f"{s['time_s']:.2f} s   {s['peak_speed']:.1f} °/s    {s['peak_accel']:.1f} °/s²   {fps:.0f} FPS"
             )
+        rejected = s["status"] in ("idle", "done") and message.get().startswith(
+            "本次未执行"
+        )
+        status = (
+            "目标被拒绝" if rejected else f"{s['status'].upper()}   {s['progress']:.0%}"
+        )
         state_text.config(
-            text=f"{s['status'].upper()}   {s['progress']:.0%}      接触对 {len(s['contacts'])}    排队 {len(pending)}"
+            text=f"{status}      接触对 {len(s['contacts'])}    排队 {len(pending)}",
+            fg="#ba3e32" if rejected else accent,
         )
         with viewer.lock():
             display.qpos[:] = robot.data.qpos
