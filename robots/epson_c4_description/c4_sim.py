@@ -11,9 +11,9 @@ from scipy.spatial import ConvexHull
 from scipy.spatial.transform import Rotation
 
 if __package__:
-    from .verify_mujoco import HERE, description
+    from .model_assets import HERE, description
 else:
-    from verify_mujoco import HERE, description
+    from model_assets import HERE, description
 
 
 def six(values):

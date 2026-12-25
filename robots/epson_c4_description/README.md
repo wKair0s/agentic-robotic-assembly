@@ -6,7 +6,7 @@
 
 ## 使用
 
-- 本地完整包中直接打开 `C4-preview.html`，可切换视角、调整六个关节，查看腕心和法兰中心。需要支持 WebGL 的浏览器。该页面内嵌 URDF 导出时的几何和关节定义，改模型后需重建页面。
+- 历史网页预览生成器已归档。日常仿真使用 start-m3.cmd。本地完整包中可打开 `C4-preview.html`，可切换视角、调整六个关节，查看腕心和法兰中心。需要支持 WebGL 的浏览器。该页面内嵌 URDF 导出时的几何和关节定义，改模型后需重建页面。
 - `epson_c4_a601s.urdf` 使用相对路径。移动文件时保留同级 `meshes/visual`、`meshes/collision`。支持相对路径的 URDF 导入器可加载完整模型。若接入 ROS 2，需在描述包中安装网格并改用可解析的 package URI。本轮未测试 ROS 2、RViz、MoveIt 或 Isaac。
 - `epson_c4_a601s_lite.urdf` 无外部网格依赖，采用相同关节链和示意几何，可单文件加载。轻量版不用于判断间隙。
 - 仓库保留轻量版、生成及校验代码。厂商 STEP、派生网格、完整网页和实际 RC+ 数据仅在本地保存。
@@ -35,7 +35,7 @@ URDF 内部采用米和弧度。实际控制器软限位和工位允许角度另
 
 ## RC+ 虚拟控制器对照
 
-选 C4-A601S 台装，Tool 0，Local 0，基座世界系，无其他偏置。在独立的 RC+ 虚拟项目中加入 `C4Check.prg`，调用 `C4Check`。根据 [SPEL+ JA 函数](https://download.epson.biz/robots/data/us/English/SPEL%2BRef75.pdf#page=424)，程序只计算并打印指定关节角对应的点，不发运动命令，也不覆盖点表。如不能直接导入，可按 `rcplus_template.csv` 导出同样的字段。
+选 C4-A601S 台装，Tool 0，Local 0，基座世界系，无其他偏置。在独立的 RC+ 虚拟项目中加入 `tools/C4Check.prg`，调用 `C4Check`。根据 [SPEL+ JA 函数](https://download.epson.biz/robots/data/us/English/SPEL%2BRef75.pdf#page=424)，程序只计算并打印指定关节角对应的点，不发运动命令，也不覆盖点表。如不能直接导入，可按 `rcplus_template.csv` 导出同样的字段。
 
 将输出的表头和数据行以 UTF-8 保存到 `rcplus.csv`，排除提示行。角度单位为度，位置单位为毫米，使用小数点。零位 J5 为 0 时 J4/J6 共轴，保留原始输入角。组合姿态包含非零 J5，可用于分辨腕部两轴。校验按 [RC+ 用户指南第 230 页](https://download.epson.biz/robots/data/ww/English/EPSONRC%2BUsersGuide75.pdf#page=248) 用 Rz(U) Ry(V) Rx(W) 组合，取相对旋转角比较以兼容多组等价欧拉角。
 
@@ -43,21 +43,21 @@ URDF 内部采用米和弧度。实际控制器软限位和工位允许角度另
 
 ```sh
 python -m pip install -r requirements.txt
-python verify.py --lite
-python verify.py
-python verify.py --rcplus rcplus.csv
+python -m tools.verify --lite
+python -m tools.verify
+python -m tools.verify --rcplus rcplus.csv
 ```
 
-本轮 RC+ 虚拟控制器输出 11 组，yourdfpy 和 MuJoCo 4.2.0 均通过，最大位置差 0.0005132 mm，最大姿态差 0.00033664°。如需复测，在上述环境另装 `mujoco==4.2.0`，执行 `python verify_mujoco.py rcplus.csv --report result.csv`。输出文件必须是新文件。无 CAD 网格时加 `--lite`。仅调用正运动学，未验证动力学或实机精度。
+本轮 RC+ 虚拟控制器输出 11 组，yourdfpy 和 MuJoCo 4.2.0 均通过，最大位置差 0.0005132 mm，最大姿态差 0.00033664°。如需复测，在上述环境另装 `mujoco==4.2.0`，执行 `python -m tools.verify_mujoco rcplus.csv --report result.csv`。输出文件必须是新文件。无 CAD 网格时加 `--lite`。仅调用正运动学，未验证动力学或实机精度。
 
 ## 重建与验证
 
 使用 Python 3.12。先从上面的 Epson 型号页取得 3D STEP 压缩包，选取 `c4-a600s_asm.stp`。脚本会校验已核实的 SHA256。若厂商更新了文件，需重新检查零位、轴向与分件。重建可选网页需要 Three.js 经典全局构建及同目录的 `LICENSE-three.txt`。
 
 ```sh
-python build_model.py --step /path/to/c4-a600s_asm.stp
-python verify.py
-python preview.py /path/to/three.min.js
+python -m tools.build_model --step /path/to/c4-a600s_asm.stp
+python -m tools.verify
+python archive/preview.py /path/to/three.min.js
 ```
 
 不传 STEP 时只重建轻量版。校验程序用 yourdfpy 读取实际 URDF 并检查关节限位、几何加载、零位、水平伸展、J3 两端对应的 DXF 半径和 256 组随机姿态。随机对照采用解析几何公式，与 URDF 共用名义尺寸和轴向假设，外部对照结果见上节。

@@ -4,8 +4,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 
-from agent_planner import review
-from plan_freshness import ACCEPTED, assess
+from agent.agent_planner import review
+from agent.plan_freshness import ACCEPTED, assess
 
 
 class LiveReview:

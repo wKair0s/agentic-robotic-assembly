@@ -2,7 +2,7 @@
 import cv2
 import numpy as np
 from PIL import Image
-from analyze_scene import fit_table_plane
+from perception.analyze_scene import fit_table_plane
 
 
 def table_geometry(folder, z, valid, k, overlay):

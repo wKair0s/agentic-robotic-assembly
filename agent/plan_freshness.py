@@ -3,7 +3,7 @@ import json
 import math
 import time
 from pathlib import Path
-from scene_memory import overlap
+from agent.scene_memory import overlap
 
 ACCEPTED = ('current_observation', 'revalidated_observation')
 

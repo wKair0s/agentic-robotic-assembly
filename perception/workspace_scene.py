@@ -3,11 +3,11 @@ import argparse
 import json
 from pathlib import Path
 import numpy as np
-from spatial import surface, relations
-from semantic import WEIGHTS, detect
-from table_geometry import table_geometry
+from perception.spatial import surface, relations
+from perception.semantic import WEIGHTS, detect
+from perception.table_geometry import table_geometry
 from PIL import Image, ImageDraw, ImageFont
-from depth_to_rgb import process as register_depth
+from perception.depth_to_rgb import process as register_depth
 
 
 def make_scene(folder, detections_path=None, reference=None):

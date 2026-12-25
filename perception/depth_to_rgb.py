@@ -26,7 +26,7 @@ def process(folder, previews=True):
     depth = np.fromfile(folder / 'depth16.raw', dtype='<u2').reshape(d['height'], d['width'])
     rgb = np.ascontiguousarray(Image.open(folder / 'rgb.ppm').convert('RGB'))
     dc, rc = calibration(d), calibration(r)
-    sdk = Path(__file__).resolve().parent.parent / 'camport4/lib/win/hostapp/x64'
+    sdk = Path(__file__).resolve().parents[2] / 'camport4/lib/win/hostapp/x64'
     with os.add_dll_directory(str(sdk)):
         lib = c.CDLL(str(sdk / 'tyimgproc.dll'))
         def undistort(array, cal, pixfmt):

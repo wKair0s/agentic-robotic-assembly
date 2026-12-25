@@ -3,10 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-if __package__:
-    from .controllers import controller, decode
-else:
-    from controllers import controller, decode
+from controllers import controller, decode
 
 
 def sample(seq, ack=0, phase=0):

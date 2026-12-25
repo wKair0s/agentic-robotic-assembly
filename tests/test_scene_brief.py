@@ -1,9 +1,10 @@
 import json
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from scene_brief import build_brief
-from agent_planner import review, compact_brief
+from agent.scene_brief import build_brief
+from agent.agent_planner import review, compact_brief
 
 class Response:
     def __enter__(self): return self
@@ -28,9 +29,10 @@ class Tests(unittest.TestCase):
         brief=build_brief(scene)
         self.assertIsNone(brief['objects'][0]['region_xyz_median_camera_mm'])
         self.assertTrue(any('背景' in x for x in brief['objects'][0]['uncertainties']))
-        with patch.dict('os.environ', {'DEEPSEEK_API_KEY':'dummy'}), patch('agent_planner.urlopen',return_value=Response()):
-            output=review(Path('build'),brief,Path('unused'))
-        result=json.loads(output.read_text(encoding='utf-8'))
+        with patch.dict('os.environ', {'DEEPSEEK_API_KEY':'dummy'}), patch('agent.agent_planner.urlopen',return_value=Response()):
+            with TemporaryDirectory() as tmp:
+                output=review(Path(tmp),brief,Path('unused'))
+                result=json.loads(output.read_text(encoding='utf-8'))
         self.assertFalse(result['execution_enabled'])
         self.assertEqual(result['review']['objects'][0]['id'],'1')
 

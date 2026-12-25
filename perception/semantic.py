@@ -5,7 +5,7 @@ from PIL import Image
 import cv2
 import numpy as np
 
-WEIGHTS = Path(__file__).resolve().parent / 'models/yoloe-11s-seg.pt'
+WEIGHTS = Path(__file__).resolve().parents[1] / 'models/yoloe-11s-seg.pt'
 CLASSES = ['printed circuit board', 'cardboard box', 'book', 'bottle', 'tray', 'cup']
 
 

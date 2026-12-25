@@ -7,7 +7,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 from yourdfpy import URDF
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 NAMES = [f'joint_{i}' for i in range(1,7)]
 LIMITS = np.array([[-170,170,450],[-160,65,450],[-51,225,514],
                    [-200,200,555],[-135,135,555],[-360,360,720]])

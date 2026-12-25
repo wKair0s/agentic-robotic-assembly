@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-folder = Path(__file__).parent / 'captures' / '20261222-105724-873'
+folder = Path(__file__).resolve().parents[1] / 'captures' / '20261222-105724-873'
 metadata = json.loads((folder / 'capture.json').read_text(encoding='utf-8'))
 info = metadata['depth']
 width, height = info['width'], info['height']

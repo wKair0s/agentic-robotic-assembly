@@ -1,29 +1,13 @@
 """Offline RC+ Tool 0 cross-check using MuJoCo forward kinematics only."""
 import argparse
 import csv
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import mujoco as mj
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-HERE = Path(__file__).resolve().parent
-
-
-def description(path):
-    root = ET.parse(path).getroot()
-    # Keep the fixed Tool 0 frame. Import the collision shapes for inertia
-    # placeholders only. This test never steps the dynamics.
-    ET.SubElement(ET.SubElement(root, 'mujoco'), 'compiler',
-                  fusestatic='false', discardvisual='false',
-                  inertiafromgeom='true', inertiagrouprange='0 0')
-    assets = {}
-    for i, node in enumerate(root.iter('mesh')):
-        key = f'part{i}.stl'
-        assets[key] = (path.parent / node.get('filename')).read_bytes()
-        node.set('filename', key)
-    return ET.tostring(root, encoding='unicode'), assets
+from model_assets import HERE, description
 
 
 def load_model(path):

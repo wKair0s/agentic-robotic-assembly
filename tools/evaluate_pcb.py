@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from semantic import detect
+from perception.semantic import detect
 
 
 def evaluate(root, reference, annotations, output):

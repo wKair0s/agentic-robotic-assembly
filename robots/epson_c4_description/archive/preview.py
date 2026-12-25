@@ -5,7 +5,7 @@ import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 
 
 def array(v):
@@ -31,7 +31,7 @@ def build(three):
             item.update(axis=array(j.find('axis').get('xyz')),
                         limits=[float(j.find('limit').get(x)) for x in ['lower','upper']])
         data['joints'].append(item)
-    html = (HERE/'preview.html.in').read_text('utf-8')
+    html = (Path(__file__).with_name('preview.html.in')).read_text('utf-8')
     html = html.replace('/*LIBRARY*/',three.read_text('utf-8'))
     html = html.replace('/*NOTICE*/',(three.parent/'LICENSE-three.txt').read_text('utf-8'))
     html = html.replace('/*MODEL*/',json.dumps(data,separators=(',',':')))

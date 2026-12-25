@@ -2,7 +2,7 @@ import json, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 from PIL import Image
-import deepseek_vision
+from agent import deepseek_vision
 
 class FakeResponse:
     def __enter__(self): return self
@@ -12,12 +12,12 @@ class FakeResponse:
 
 class TestDeepseek(unittest.TestCase):
     def test_detection(self):
-        with tempfile.TemporaryDirectory(dir='build') as name:
+        with tempfile.TemporaryDirectory() as name:
             folder=Path(name)
             Image.new('RGB',(100,100)).save(folder/'rgb_undistorted.png')
             key=folder/'key'
             key.write_text('test',encoding='utf8')
-            with patch('deepseek_vision.urllib.request.urlopen',return_value=FakeResponse()):
+            with patch('agent.deepseek_vision.urllib.request.urlopen',return_value=FakeResponse()):
                 result=json.loads(deepseek_vision.detect(folder,key).read_text(encoding='utf8'))
             self.assertEqual(result['objects'][0]['bbox_xyxy'],[2,3,20,30])
             self.assertEqual(result['capture_folder'],folder.name)

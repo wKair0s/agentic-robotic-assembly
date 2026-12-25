@@ -17,6 +17,22 @@
 
 MuJoCo 用于离线试错和回归测试。RC+ Virtual 1 用于核对控制器行为。实机阶段由独立的本地执行逻辑和现场安全系统约束运动。强化学习按需用于传统控制难以稳定解决的局部纠偏与恢复。
 
+## 代码与验证工具
+
+从仓库根目录运行视觉命令。单次采集用 `run-capture.ps1` 或 VS Code 默认任务，持续观察用 `python live_observe.py`。C4 启动脚本仍在 [机器人目录](robots/epson_c4_description/M3.md)。
+
+| 目录 | 职责 |
+|---|---|
+| `camera/` | FM811 原生采集程序，仍由根目录 CMake 构建 |
+| `perception/` | 图像转换、深度配准、几何分析、分割与场景输出 |
+| `agent/` | 模型接口、场景摘要、跨帧关联和建议时效复核 |
+| `robots/epson_c4_description/` | C4 模型、控制后端、官方 Viewer 和虚拟通信 |
+| `tools/`、机器人目录下的 `tools/` | PCB 评估、模型构建和运动学复核，按需运行 |
+| `tests/`、机器人目录下的 `tests/` | 各自环境运行 `python -m unittest discover -s tests -v` |
+| `archive/`、机器人目录下的 `archive/` | 历史手工框分析和旧网页预览生成器，主流程不导入 |
+
+旧的单文件命令改为模块调用。例如 `python -m perception.workspace_scene <采集目录>` 和 `python -m tools.evaluate_pcb captures/pcb_eval.json`。后续一次性实验保存在本地 `build/`，有复用价值的检查转为测试或工具。归档前检查入口依赖并更新文档。
+
 ## FM811-IX-E2 采集环境
 
 使用 Visual Studio 2019、CMake 和 Camport4 4.2.42。SDK 位于同级 `camport4` 目录，已验证提交为 `0e9b407ca68a29d39fb28fac49ccfb618a8d707b`。本仓库不包含厂商 SDK，克隆后需自行放置该目录，或通过 `-DTYcam_DIR=<路径>` 指定。
@@ -38,13 +54,13 @@ MuJoCo 用于离线试错和回归测试。RC+ Virtual 1 用于核对控制器�
 - `depth_on_rgb16.png` 是对齐到去畸变 RGB 网格的 16 位深度，数值乘以 `capture.json` 中的 `depth_scale_mm` 得毫米。
 - `depth_on_rgb_mask.png` 白色表示有有效深度，`depth_on_rgb_overlay.png` 青色表示有有效深度，黑色掩码或未着色处不能当作已知距离。
 
-可以用 `python depth_to_rgb.py <采集目录>` 对旧样本重新运行对齐。实现参考 SDK 的点云示例，使用 `TYUndistortImage` 和 `TYMapDepthImageToColorCoordinate`。RGB 相机网格内的像素数量并非独立测量点数量，对齐质量与遮挡影响需要用现场靶标验证。
+可以用 `python -m perception.depth_to_rgb <采集目录>` 对旧样本重新运行对齐。实现参考 SDK 的点云示例，使用 `TYUndistortImage` 和 `TYMapDepthImageToColorCoordinate`。RGB 相机网格内的像素数量并非独立测量点数量，对齐质量与遮挡影响需要用现场靶标验证。
 
-`workspace_scene.py <采集目录>` 生成 `workspace_scene.json` 和 `workspace_scene_overlay.png`，包含 4×4 视野深度覆盖情况。用 `--detections <JSON文件>` 可加入与当前采集绑定的去畸变 RGB 检测框，格式示例见 [docs/scene_pipeline_overview.md](docs/scene_pipeline_overview.md)。框可以由 Agent 或检测模型提供，自动语义检测的启用条件见下方 P2。框内深度可能混入背景、托盘和其他物体，输出仅作为区域统计，物体坐标和桌面高度标记为未知。采集脚本默认不复用旧框。`captures/`、`first-capture/`、`verified-capture/` 为本地采集数据，不纳入本仓库。
+`python -m perception.workspace_scene <采集目录>` 生成 `workspace_scene.json` 和 `workspace_scene_overlay.png`，包含 4×4 视野深度覆盖情况。用 `--detections <JSON文件>` 可加入与当前采集绑定的去畸变 RGB 检测框，格式示例见 [docs/scene_pipeline_overview.md](docs/scene_pipeline_overview.md)。框可以由 Agent 或检测模型提供，自动语义检测的启用条件见下方 P2。框内深度可能混入背景、托盘和其他物体，输出仅作为区域统计，物体坐标和桌面高度标记为未知。采集脚本默认不复用旧框。`captures/`、`first-capture/`、`verified-capture/` 为本地采集数据，不纳入本仓库。
 
 当前分析用 RANSAC 找主桌面平面，再用高出桌面的连通深度区域找物体候选。RGB 用于给候选区域附加颜色特征并生成可视化框。纯几何流程将候选物标为 `unknown_object`，不能据此声称识别出了“手机/瓶子/PCB”等类别。固定相机画面需让台面占据主要深度视场，避免墙面、桌底和大量杂物成为最大平面。
 
-转换使用 Python 和 Pillow，本机可以使用已安装的环境。其他环境可以安装 Pillow，并通过 `-PreviewPython` 指定解释器，或将解释器放在工程的 `.venv` 中。也可以用 `python convert_capture.py <采集目录>` 转换旧样本。
+转换使用 Python 和 Pillow，本机可以使用已安装的环境。其他环境可以安装 Pillow，并通过 `-PreviewPython` 指定解释器，或将解释器放在工程的 `.venv` 中。也可以用 `python -m perception.convert_capture <采集目录>` 转换旧样本。
 
 ## 在 PowerShell 中单独运行
 

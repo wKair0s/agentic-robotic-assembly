@@ -6,7 +6,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 NAME = 'epson_c4_a601s'
 SHA256 = 'e21c7659bc7cf3664ebf991bb8fceb55cf9a35c31e1878a09f44fc95ff92cca0'
 LINKS = ['base_link'] + [f'link_{i}' for i in range(1, 7)]

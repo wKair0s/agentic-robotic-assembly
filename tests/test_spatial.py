@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from spatial import surface, relations
+from perception.spatial import surface, relations
 
 
 class SpatialTests(unittest.TestCase):

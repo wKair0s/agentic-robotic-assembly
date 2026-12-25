@@ -1,4 +1,4 @@
-"""Run in the description directory with python -m unittest -v test_m3."""
+"""Run in the description directory with python -m unittest discover -s tests -v."""
 
 import csv
 import json

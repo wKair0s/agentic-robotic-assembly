@@ -14,14 +14,14 @@
 ## 1. 流程总览（一张图）
 
 ```
-FM811-IX-E2 采集 (capture.cpp)
+FM811-IX-E2 采集 (camera/capture.cpp)
   ├── rgb.bin / rgb.png
   ├── depth16.raw                16 位深度，乘 depth_scale_mm 得毫米
   └── capture.json               内参、畸变、外参、时间戳
 
         │
         ├── 路径 A：RGB → 深度网格
-        │     capture.cpp: TYMapRGBImageToDepthCoordinate
+        │     camera/capture.cpp: TYMapRGBImageToDepthCoordinate
         │     输入：rgb.ppm + depth16.raw + 深度内参
         │     输出：rgb_on_depth.ppm（与深度图同网格）
         │     → analyze_scene.py
@@ -221,7 +221,7 @@ h(p) = n · p + d              （n 为单位向量）
 命令行参数：
 
 ```text
-python analyze_scene.py <采集目录>
+python -m perception.analyze_scene <采集目录>
     --plane-threshold-mm 4.0
     --object-height-mm 8.0
     --minimum-pixels 18
@@ -237,7 +237,7 @@ python analyze_scene.py <采集目录>
 
 ### 5.2 路径 B：去畸变 RGB 网格上的工作区场景（`depth_to_rgb.py` + `workspace_scene.py`）
 
-`depth_to_rgb.py <采集目录>`：
+`python -m perception.depth_to_rgb <采集目录>`：
 
 1. 读取 `capture.json`、`depth16.raw`、`rgb.ppm`；
 2. 使用 `tyimgproc.dll` 的 `TYUndistortImage` 去畸变 RGB（若深度存在非零畸变也去畸变）；
@@ -249,7 +249,7 @@ python analyze_scene.py <采集目录>
    - `depth_on_rgb_overlay.png`：青色叠加显示有效深度；
    - `depth_on_rgb_info.json`：有效像素数/覆盖率及 caveat。
 
-`workspace_scene.py <采集目录> [--detections <JSON>]`：
+`python -m perception.workspace_scene <采集目录> [--detections <JSON>]`：
 
 1. 若 `depth_on_rgb16.png` 不存在，先调用 `depth_to_rgb.process`；
 2. 读取 `rgb_undistorted.png` 与 `depth_on_rgb16.png`，校验尺寸一致；
@@ -305,7 +305,7 @@ python analyze_scene.py <采集目录>
 | `scene.json`、`scene_overlay.png` | 桌面平面、几何物体候选及叠加图（路径 A） |
 | `workspace_scene.json`、`workspace_scene_overlay.png` | 4×4 覆盖率、外部检测框区域统计（路径 B） |
 | `agent_detections.json`（可选） | 外部 Agent / 模型提供的人工或语义检测框 |
-| `agent_scene.json`、`agent_regions.png`（`agent_inspect.py`） | 在 SDK 配准深度网格上的人工区域统计示例 |
+| `agent_scene.json`、`agent_regions.png`（`archive/agent_inspect.py`） | 在 SDK 配准深度网格上的人工区域统计示例 |
 
 ---
 

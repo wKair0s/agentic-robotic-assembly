@@ -12,14 +12,13 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT))
-from workspace_scene import make_scene
-from deepseek_vision import detect as deepseek_detect
-from scene_brief import save_brief
-from agent_planner import review as agent_review
-from scene_memory import SceneMemory
-from plan_freshness import publish
-from live_review import LiveReview
+from perception.workspace_scene import make_scene
+from agent.deepseek_vision import detect as deepseek_detect
+from agent.scene_brief import save_brief
+from agent.agent_planner import review as agent_review
+from agent.scene_memory import SceneMemory
+from agent.plan_freshness import publish
+from agent.live_review import LiveReview
 
 
 class CaptureSession:
@@ -168,9 +167,9 @@ def observe(args, executable, memory, session, latest, reviewer):
             if received_us is None:
                 received_us = capture_completed_us
             stage = time.monotonic()
-            command = [sys.executable, str(ROOT / 'depth_to_rgb.py'), str(folder)]
+            command = [sys.executable, '-m', 'perception.depth_to_rgb', str(folder)]
             if args.full_archive:
-                subprocess.run([sys.executable, str(ROOT / 'convert_capture.py'), str(folder)], cwd=ROOT, check=True, timeout=60)
+                subprocess.run([sys.executable, '-m', 'perception.convert_capture', str(folder)], cwd=ROOT, check=True, timeout=60)
             else:
                 command.append('--no-previews')
             subprocess.run(command, cwd=ROOT, check=True, timeout=60)

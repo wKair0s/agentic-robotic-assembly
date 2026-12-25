@@ -53,17 +53,22 @@ if (-not $PreviewPython) {
         $PreviewPython = 'python.exe'
     }
 }
-& $PreviewPython (Join-Path $PSScriptRoot 'convert_capture.py') $captureDirectory
-if ($LASTEXITCODE -ne 0) {
-    throw "PNG conversion failed. Raw capture remains saved in $captureDirectory."
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    & $PreviewPython -m perception.convert_capture $captureDirectory
+    if ($LASTEXITCODE -ne 0) {
+        throw "PNG conversion failed. Raw capture remains saved in $captureDirectory."
+    }
+    Write-Host 'PNG files: rgb.png, depth16.png, depth-preview.png'
+    & $PreviewPython -m perception.depth_to_rgb $captureDirectory
+    if ($LASTEXITCODE -ne 0) { throw "Depth-to-RGB registration failed. Raw data remains in $captureDirectory." }
+    & $PreviewPython -m perception.workspace_scene $captureDirectory
+    if ($LASTEXITCODE -ne 0) { throw "Workspace scene analysis failed. Raw data remains in $captureDirectory." }
+    & $PreviewPython -m perception.analyze_scene $captureDirectory
+    if ($LASTEXITCODE -ne 0) {
+        throw "RGB-D scene analysis failed. The raw capture remains in $captureDirectory."
+    }
+    Write-Host 'Scene outputs: rgb_on_depth.ppm, rgbd_points_mm.ply, scene.json, scene_overlay.png'
+} finally {
+    Pop-Location
 }
-Write-Host 'PNG files: rgb.png, depth16.png, depth-preview.png'
-& $PreviewPython (Join-Path $PSScriptRoot 'depth_to_rgb.py') $captureDirectory
-if ($LASTEXITCODE -ne 0) { throw "Depth-to-RGB registration failed. Raw data remains in $captureDirectory." }
-& $PreviewPython (Join-Path $PSScriptRoot 'workspace_scene.py') $captureDirectory
-if ($LASTEXITCODE -ne 0) { throw "Workspace scene analysis failed. Raw data remains in $captureDirectory." }
-& $PreviewPython (Join-Path $PSScriptRoot 'analyze_scene.py') $captureDirectory
-if ($LASTEXITCODE -ne 0) {
-    throw "RGB-D scene analysis failed. The raw capture remains in $captureDirectory."
-}
-Write-Host 'Scene outputs: rgb_on_depth.ppm, rgbd_points_mm.ply, scene.json, scene_overlay.png'

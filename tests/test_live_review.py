@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from threading import Event
 
-from live_review import LiveReview
+from agent.live_review import LiveReview
 
 
 class LiveReviewTests(unittest.TestCase):

@@ -4,7 +4,7 @@ project(fm811_capture LANGUAGES CXX)
 set(TYCam_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../camport4" CACHE PATH "Camport4 SDK")
 find_package(TYCam CONFIG REQUIRED)
 
-add_executable(fm811_capture capture.cpp)
+add_executable(fm811_capture camera/capture.cpp)
 target_compile_features(fm811_capture PRIVATE cxx_std_17)
 target_include_directories(fm811_capture PRIVATE ${TYCam_INCLUDE_DIRS})
 target_link_libraries(fm811_capture PRIVATE ${TYCam_LIBS})
