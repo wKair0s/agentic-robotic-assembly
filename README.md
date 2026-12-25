@@ -1,4 +1,23 @@
-# FM811-IX-E2 采集示例
+# Agentic Robotic Assembly · 工业具身智能装配系统
+
+**项目目标是构建一套基于通用大模型自主编程、真实多模态感知、离线物理仿真验证与在线技能执行的工业具身智能装配系统。** 首个应用是用 Epson C4-A601S 将四根弹簧探针对准 PCB 焊盘，完成接触检查、烧录和结果校验。后续再扩展到连接器插接与打胶。
+
+**当前进度**　FM811-IX-E2 已能采集 RGB-D、生成点云和结构化场景。Agent 已能给出文字建议并跨帧复核。MuJoCo 与 RC+ Virtual 1 已完成点到点联调。相机到机器人基座的标定、真实工具接触和实机烧录仍待验收。当前仓库没有启用实机运动。
+
+[完整开发计划与验收标准](docs/development-plan.md) · [C4 仿真启动与联调](robots/epson_c4_description/M3.md) · [视觉数据流程](docs/scene_pipeline_overview.md) · [Agent 视觉接口](docs/deepseek-vision.md)
+
+## 两条工作流程
+
+| 何时使用 | 工作流程 | 输出 |
+|---|---|---|
+| 离线研发，遇到新板型、工具或程序变更 | Agent 根据工艺和 CAD 编写程序，在 MuJoCo 中测试可达性、干涉和接触，按需用 RC+ 虚拟控制器核对 Epson 指令，再做受控实机验收 | 有版本、适用条件、测试记录和回退方式的技能 |
+| 在线执行，重复处理已验收的板型 | 顶装相机粗定位，程序核对场景和技能适用条件，腕部视觉精定位，本地控制器执行接触、导通、烧录、校验与撤离 | 每块板的结果、耗时和异常记录 |
+
+项目借鉴 [OpenRUA](https://github.com/terminalworld/OpenRUA) 的自主编程思路。Agent 可编写、组合和修订技能。已验收的重复任务由本地程序执行，无需每块板都等待大模型推理、MuJoCo 预演或 RC+ 虚拟验证。遇到目标变化、观测失效或技能不适用时，停止沿用旧计划，重新观测或转入异常处理。新生成的代码先进入验证流程。
+
+MuJoCo 用于离线试错和回归测试。RC+ Virtual 1 用于核对控制器行为。实机阶段由独立的本地执行逻辑和现场安全系统约束运动。强化学习按需用于传统控制难以稳定解决的局部纠偏与恢复。
+
+## FM811-IX-E2 采集环境
 
 使用 Visual Studio 2019、CMake 和 Camport4 4.2.42。SDK 位于同级 `camport4` 目录，已验证提交为 `0e9b407ca68a29d39fb28fac49ccfb618a8d707b`。本仓库不包含厂商 SDK，克隆后需自行放置该目录，或通过 `-DTYcam_DIR=<路径>` 指定。
 
@@ -21,9 +40,9 @@
 
 可以用 `python depth_to_rgb.py <采集目录>` 对旧样本重新运行对齐。实现参考 SDK 的点云示例，使用 `TYUndistortImage` 和 `TYMapDepthImageToColorCoordinate`。RGB 相机网格内的像素数量并非独立测量点数量，对齐质量与遮挡影响需要用现场靶标验证。
 
-`workspace_scene.py <采集目录>` 生成 `workspace_scene.json` 和 `workspace_scene_overlay.png`，包含 4×4 视野深度覆盖情况。用 `--detections <JSON文件>` 可加入与当前采集绑定的去畸变 RGB 检测框，格式示例见 [docs/scene_pipeline_overview.md](docs/scene_pipeline_overview.md)。框可以由 Agent 或检测模型提供，本项目当前没有自动语义模型。框内深度可能混入背景、托盘和其他物体，输出仅作为区域统计，物体坐标和桌面高度标记为未知。采集脚本默认不复用旧框。`captures/`、`first-capture/`、`verified-capture/` 为本地采集数据，不纳入本仓库。
+`workspace_scene.py <采集目录>` 生成 `workspace_scene.json` 和 `workspace_scene_overlay.png`，包含 4×4 视野深度覆盖情况。用 `--detections <JSON文件>` 可加入与当前采集绑定的去畸变 RGB 检测框，格式示例见 [docs/scene_pipeline_overview.md](docs/scene_pipeline_overview.md)。框可以由 Agent 或检测模型提供，自动语义检测的启用条件见下方 P2。框内深度可能混入背景、托盘和其他物体，输出仅作为区域统计，物体坐标和桌面高度标记为未知。采集脚本默认不复用旧框。`captures/`、`first-capture/`、`verified-capture/` 为本地采集数据，不纳入本仓库。
 
-当前分析用 RANSAC 找主桌面平面，再用高出桌面的连通深度区域找物体候选。RGB 用于给候选区域附加颜色特征并生成可视化框。由于当前工程没有预训练语义检测模型，JSON 将候选物标为 `unknown_object`，不能据此声称识别出了“手机/瓶子/PCB”等类别。固定相机画面需让台面占据主要深度视场，避免墙面、桌底和大量杂物成为最大平面。
+当前分析用 RANSAC 找主桌面平面，再用高出桌面的连通深度区域找物体候选。RGB 用于给候选区域附加颜色特征并生成可视化框。纯几何流程将候选物标为 `unknown_object`，不能据此声称识别出了“手机/瓶子/PCB”等类别。固定相机画面需让台面占据主要深度视场，避免墙面、桌底和大量杂物成为最大平面。
 
 转换使用 Python 和 Pillow，本机可以使用已安装的环境。其他环境可以安装 Pillow，并通过 `-PreviewPython` 指定解释器，或将解释器放在工程的 `.venv` 中。也可以用 `python convert_capture.py <采集目录>` 转换旧样本。
 
