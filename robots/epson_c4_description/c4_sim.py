@@ -117,6 +117,8 @@ def pose(data):
 
 
 class C4Sim:
+    backend = "sim"
+
     def __init__(self, lite=None):
         self.lite = (
             not (HERE / "epson_c4_a601s.urdf").exists() if lite is None else lite
@@ -297,6 +299,7 @@ class C4Sim:
     def state(self):
         d = self.data
         return {
+            "backend": self.backend,
             "status": self.status,
             "reason": self.reason,
             "time_s": d.time,

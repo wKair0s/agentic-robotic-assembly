@@ -10,9 +10,9 @@ import mujoco as mj
 import numpy as np
 
 if __package__:
-    from .c4_sim import C4Sim
+    from .controllers import controller
 else:
-    from c4_sim import C4Sim
+    from controllers import controller
 
 
 def samples(path):
@@ -72,22 +72,22 @@ def replay(robot, rows, report):
 
 
 def desktop(robot, smoke=None):
+    import copy
     import tkinter as tk
     from collections import deque
     from tkinter import filedialog
 
-    from PIL import Image, ImageTk
+    import mujoco.viewer
+
+    remote = robot.backend != "sim"
 
     window = tk.Tk()
-    window.title("Epson C4-A601S   /   MuJoCo   ·   M3 离线仿真")
+    window.title("C4-A601S  /  " + robot.backend)
     bg, ink, muted, accent = "#edf3f7", "#142f42", "#446375", "#007b77"
     window.configure(bg=bg)
-    window.minsize(970, 650)
-    window.geometry("1160x740")
+    window.geometry("+20+30")
     panel = tk.Frame(window, bg="white", padx=18, pady=12)
     panel.pack(side="right", fill="y")
-    left = tk.Frame(window, bg=bg, padx=16, pady=12)
-    left.pack(expand=True, fill="both")
 
     def label(parent, text, size=10, color=ink, **kw):
         obj = tk.Label(
@@ -120,21 +120,9 @@ def desktop(robot, smoke=None):
             cursor="hand2",
         ).pack(side="left", expand=True, fill="x", padx=2)
 
-    label(
-        left,
-        "EPSON    C4-A601S     /     " + ("简化模型" if robot.lite else "CAD 模型"),
-        16,
-    )
-    label(
-        left,
-        "MuJoCo  ·  仅本机仿真      拖动旋转  /  滚轮缩放      青色为法兰运动轨迹",
-        10,
-        muted,
-    )
-    view = tk.Label(left, bg=bg)
-    pose_label = label(left, "", 12)
-    stats = label(left, "", 10, muted)
-    view.pack(fill="both", expand=True)
+    label(panel, "C4-A601S   /   " + robot.backend.upper(), 14, accent)
+    pose_label = label(panel, "", 10)
+    stats = label(panel, "", 9, muted)
     label(panel, "关节目标与实测角度", 14)
     label(panel, "输入目标角度 °                            当前角度 °", 10, muted)
     inputs, outputs = [], []
@@ -158,7 +146,7 @@ def desktop(robot, smoke=None):
         tk.Label(row, text=f"J{j + 1}", bg="white", fg=accent, width=3).pack(
             side="left"
         )
-        inputs.append(entry(row, 0, 8))
+        inputs.append(entry(row, round(robot.state()["joints_deg"][j], 4), 8))
         tk.Label(
             row,
             text=f"{limits[0]:.0f} ~ {limits[1]:.0f}",
@@ -185,6 +173,16 @@ def desktop(robot, smoke=None):
             speed = e
         else:
             accel = e
+    if remote:
+        row.pack_forget()
+        label(
+            panel,
+            "RC+ 低功率 · Speed 10 · Accel 10"
+            if robot.backend == "virtual"
+            else "只读镜像",
+            9,
+            muted,
+        )
     pending = deque()
     path = deque(maxlen=220)
     message = tk.StringVar(value="就绪  ·  无硬件连接")
@@ -192,7 +190,14 @@ def desktop(robot, smoke=None):
     def issue(q, cart=False):
         try:
             fn = robot.move_pose if cart else robot.move_joints
-            fn(q, speed=float(speed.get()), accel=float(accel.get()))
+            fn(
+                q,
+                **(
+                    {}
+                    if remote
+                    else {"speed": float(speed.get()), "accel": float(accel.get())}
+                ),
+            )
             message.set("执行中，等待到位后再发下一条指令")
         except (RuntimeError, ValueError) as exc:
             pending.clear()
@@ -224,19 +229,30 @@ def desktop(robot, smoke=None):
     def stop():
         pending.clear()
         robot.stop()
-        message.set("仿真冻结，复位后继续")
+        message.set(
+            "已断开。正在执行的运动请在 RC+ 停止。"
+            if remote
+            else "仿真冻结，复位后继续"
+        )
 
     row = line(panel)
     button(row, "关节运动", lambda: issue([e.get() for e in inputs]), accent, "white")
     button(
-        row, "位姿运动", lambda: issue([e.get() for e in pose_fields]), accent, "white"
+        row,
+        "位姿运动",
+        lambda: issue([e.get() for e in pose_fields], True),
+        accent,
+        "white",
     )
+    if robot.backend == "mirror":
+        row.pack_forget()
     row = line(panel)
     demo = [[0, -45, 0, 0, -45, 0], [20, -25, 15, 30, -40, 50], [0] * 6]
-    button(row, "演示", lambda: start(demo))
-    button(row, "回放 CSV", import_csv)
-    button(row, "复位", reset)
-    button(row, "停止", stop, "#ba3e32", "white")
+    if not remote:
+        button(row, "演示", lambda: start(demo))
+        button(row, "回放 CSV", import_csv)
+        button(row, "复位", reset)
+    button(row, "断开本地同步" if remote else "停止", stop, "#ba3e32", "white")
     state_text = label(panel, "", 11, accent)
     tk.Label(
         panel,
@@ -248,31 +264,16 @@ def desktop(robot, smoke=None):
         wraplength=292,
         font=("Microsoft YaHei UI", 10),
     ).pack(fill="x")
-    cam = mj.MjvCamera()
-    mj.mjv_defaultCamera(cam)
-    cam.lookat[:] = [0, 0.135, 0.32]
-    cam.distance = 1.25
-    cam.azimuth = -27
-    cam.elevation = -21
-    opt = mj.MjvOption()
-    opt.geomgroup[0] = 0
-    opt.geomgroup[2] = 1
-    drag = [0, 0]
-
-    def rotate(e):
-        cam.azimuth -= (e.x - drag[0]) * 0.4
-        cam.elevation = np.clip(cam.elevation + (e.y - drag[1]) * 0.4, -89, 80)
-        drag[:] = e.x, e.y
-
-    view.bind("<Button-1>", lambda e: drag.__setitem__(slice(None), [e.x, e.y]))
-    view.bind("<B1-Motion>", rotate)
-    view.bind(
-        "<MouseWheel>",
-        lambda e: setattr(
-            cam, "distance", np.clip(cam.distance * np.exp(-0.001 * e.delta), 0.4, 3)
-        ),
+    model = copy.copy(robot.model)
+    display = mj.MjData(model)
+    viewer = mujoco.viewer.launch_passive(
+        model, display, show_left_ui=False, show_right_ui=False
     )
-    renderer = mj.Renderer(robot.model, height=640, width=880)
+    with viewer.lock():
+        cam = viewer.cam
+        cam.lookat[:] = [0, 0.135, 0.32]
+        cam.distance, cam.azimuth, cam.elevation = 1.25, -27, -21
+        viewer.opt.geomgroup[0] = 0
     last = time.perf_counter()
     updated = last
     frames = 0
@@ -281,11 +282,19 @@ def desktop(robot, smoke=None):
 
     def tick():
         nonlocal last, frames, updated, fps
+        if not viewer.is_running():
+            window.destroy()
+            return
         now = time.perf_counter()
+        if remote and robot.status != "moving":
+            robot.step()
+            if robot.status == "fault":
+                message.set(robot.reason)
+
         steps = min(80, int((now - last) / robot.dt))
         last = now if steps == 80 else last + steps * robot.dt
         if robot.status == "moving":
-            for _ in range(steps):
+            for _ in range(1 if remote else steps):
                 robot.step()
                 if robot.status != "moving":
                     break
@@ -302,7 +311,7 @@ def desktop(robot, smoke=None):
         for o, q in zip(outputs, s["joints_deg"]):
             o.config(text=f"{q:8.3f}")
         pose_label.config(
-            text="XYZ   {:.2f}   {:.2f}   {:.2f}   mm      UVW   {:.2f}   {:.2f}   {:.2f} °".format(
+            text="XYZ   {:.2f}   {:.2f}   {:.2f}   mm\nUVW   {:.2f}   {:.2f}   {:.2f} °".format(
                 *s["tool0_mm_deg"]
             )
         )
@@ -310,36 +319,48 @@ def desktop(robot, smoke=None):
         if now - updated >= 1:
             fps = frames / (now - updated)
             frames, updated = 0, now
-        stats.config(
-            text=f"仿真时间 {s['time_s']:.2f} s     峰值 {s['peak_speed']:.1f} °/s    {s['peak_accel']:.1f} °/s²     {fps:.0f} FPS"
-        )
+        if remote:
+            stats.config(
+                text=f"RC+ #{s['sequence']}  ACK {s['ack']}   数据年龄 {s['age_s']:.1f} s\nΔ {s['error_mm']:.4f} mm / {s['error_deg']:.4f}°"
+            )
+        else:
+            stats.config(
+                text=f"{s['time_s']:.2f} s   {s['peak_speed']:.1f} °/s    {s['peak_accel']:.1f} °/s²   {fps:.0f} FPS"
+            )
         state_text.config(
             text=f"{s['status'].upper()}   {s['progress']:.0%}      接触对 {len(s['contacts'])}    排队 {len(pending)}"
         )
-        renderer.update_scene(robot.data, camera=cam, scene_option=opt)
-        scene = renderer.scene
-        for p in path:
-            if scene.ngeom >= scene.maxgeom:
-                break
-            mj.mjv_initGeom(
-                scene.geoms[scene.ngeom],
-                mj.mjtGeom.mjGEOM_SPHERE,
-                np.array([0.004] * 3),
-                p,
-                np.eye(3).ravel(),
-                np.array([0.04, 0.86, 0.77, 1], dtype="f"),
-            )
-            scene.ngeom += 1
-        frame = Image.fromarray(renderer.render())
+        with viewer.lock():
+            display.qpos[:] = robot.data.qpos
+            display.qvel[:] = robot.data.qvel
+            display.ctrl[:] = robot.data.ctrl
+            display.time = robot.data.time
+            mj.mj_forward(model, display)
+            scene = viewer.user_scn
+            scene.ngeom = 0
+            for p in path:
+                if scene.ngeom >= scene.maxgeom:
+                    break
+                mj.mjv_initGeom(
+                    scene.geoms[scene.ngeom],
+                    mj.mjtGeom.mjGEOM_SPHERE,
+                    np.array([0.004] * 3),
+                    p,
+                    np.eye(3).ravel(),
+                    np.array([0.04, 0.86, 0.77, 1], dtype="f"),
+                )
+                scene.ngeom += 1
+        viewer.sync()
         if smoke and robot.status in ("done", "fault"):
-            frame.save(smoke)
+            from PIL import Image
+
+            with mj.Renderer(model, height=640, width=880) as renderer:
+                renderer.update_scene(display, camera=cam, scene_option=viewer.opt)
+                Image.fromarray(renderer.render()).save(smoke)
             print("GUI", robot.status, robot.reason, "fps", fps)
             window.destroy()
             return
-        frame.thumbnail((max(1, view.winfo_width()), max(1, view.winfo_height())))
-        view.image = ImageTk.PhotoImage(frame)
-        view.configure(image=view.image)
-        window.after(12, tick)
+        window.after(40 if remote else 12, tick)
 
     def fail(cls, exc, tb):
         errors.append(exc)
@@ -355,7 +376,9 @@ def desktop(robot, smoke=None):
         window.after(1, tick)
         window.mainloop()
     finally:
-        renderer.close()
+        viewer.close()
+        if remote:
+            robot.stop()
     if errors:
         raise errors[0]
     if smoke and robot.status != "done":
@@ -368,8 +391,12 @@ if __name__ == "__main__":
     ap.add_argument("--replay", type=Path)
     ap.add_argument("--report", type=Path)
     ap.add_argument("--smoke", type=Path)
+    ap.add_argument("--backend", choices=["sim", "mirror", "virtual"], default="sim")
+    ap.add_argument("--exchange", type=Path)
     args = ap.parse_args()
-    sim = C4Sim(args.lite)
+    if args.backend != "sim" and (args.smoke or args.replay or not args.exchange):
+        ap.error("Remote requires --exchange and disallows automated replay/smoke")
+    sim = controller(args.backend, args.exchange, args.lite)
     if args.replay:
         if not args.report:
             ap.error("--replay requires --report")
